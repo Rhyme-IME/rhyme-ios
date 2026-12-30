@@ -44,7 +44,7 @@ final class CaptureTests: XCTestCase {
     }
 
     func testPinyin9() throws {
-        let app = launch("sw=Pinyin10-Simplified")
+        let app = try launchNine()
         let name = "pinyin9-\(appearance)"
         try record(app, "\(name)-idle")
         // 按键名称未知，用五列四行的位置点出 64426（ni hao）。
@@ -56,7 +56,7 @@ final class CaptureTests: XCTestCase {
         try record(app, "\(name)-composing")
         app.terminate()
 
-        let pages = launch("sw=Pinyin10-Simplified")
+        let pages = try launchNine()
         pages.keyboards.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.13)).tap()
         settle()
         try record(pages, "\(name)-numbers")
@@ -109,7 +109,7 @@ final class CaptureTests: XCTestCase {
     func testPinyin9Landscape() throws {
         XCUIDevice.shared.orientation = .landscapeLeft
         defer { XCUIDevice.shared.orientation = .portrait }
-        let app = launch("sw=Pinyin10-Simplified")
+        let app = try launchNine()
         settle()
         try record(app, "pinyin9-landscape-\(appearance)")
     }
@@ -137,6 +137,65 @@ final class CaptureTests: XCTestCase {
             attachment.lifetime = .keepAlways
             add(attachment)
         }
+    }
+
+    private static let nine = "sw=Pinyin10-Simplified"
+
+    private func launchNine() throws -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchEnvironment["KB_ID"] = Self.nine
+        app.launch()
+        let input = app.textViews["input"]
+        XCTAssertTrue(input.waitForExistence(timeout: 20))
+        settle()
+        if !input.label.contains(Self.nine) {
+            let orientation = XCUIDevice.shared.orientation
+            XCUIDevice.shared.orientation = .portrait
+            try selectNineKeys()
+            XCUIDevice.shared.orientation = orientation
+        }
+        app.terminate()
+        let result = launch(Self.nine)
+        // 没有切换成功时弹出的是 26 键，继续采集只会得到误导性的数据。
+        try XCTSkipUnless(result.textViews["input"].label.contains(Self.nine), "9 键没有启用")
+        return result
+    }
+
+    /// 系统不采用直接写入的 AppleKeyboards，布局只能在系统设置中切换。
+    private func selectNineKeys() throws {
+        let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+        settings.launch()
+        let steps = [
+            ["通用", "General"], ["键盘", "Keyboard"], ["键盘", "Keyboards"],
+            ["简体中文", "Chinese, Simplified", "Chinese (Simplified"],
+            ["拼音 - 10", "拼音 – 10", "拼音-10", "10", "九宫格", "9", "Pinyin - 10", "Pinyin – 10", "Ten"],
+        ]
+        for (index, names) in steps.enumerated() {
+            guard tapRow(names, in: settings) else {
+                try record(settings, "settings-\(index)-missing")
+                return XCTFail("设置中找不到：\(names)")
+            }
+            settle()
+            try record(settings, "settings-\(index)")
+        }
+        settings.terminate()
+    }
+
+    private func tapRow(_ names: [String], in settings: XCUIApplication) -> Bool {
+        let label = NSCompoundPredicate(orPredicateWithSubpredicates: names.map { NSPredicate(format: "label BEGINSWITH %@", $0) })
+        for _ in 0..<6 {
+            settle()
+            settle()
+            for query in [settings.cells.matching(label), settings.cells.containing(label)] {
+                let row = query.firstMatch
+                if row.exists, row.isHittable {
+                    row.tap()
+                    return true
+                }
+            }
+            settings.swipeUp(velocity: .slow)
+        }
+        return false
     }
 
     private func launch(_ keyboard: String) -> XCUIApplication {

@@ -2,11 +2,12 @@ name: 采集原生键盘
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - "Reference/**"
-      - ".github/workflows/reference.yml"
+    inputs:
+      layout:
+        description: 采集哪种布局
+        type: choice
+        options: [all, full, nine]
+        default: all
 
 permissions:
   contents: read
@@ -38,16 +39,14 @@ jobs:
           xcrun simctl bootstatus "$udid" -b
           xcrun simctl spawn "$udid" defaults write -g AppleLanguages -array zh-Hans-CN en-US
           xcrun simctl spawn "$udid" defaults write -g AppleLocale zh_CN
-          xcrun simctl spawn "$udid" defaults write -g AppleKeyboards -array \
-            "zh_Hans-Pinyin@sw=Pinyin-Simplified;hw=Automatic" \
-            "en_US@sw=QWERTY;hw=Automatic" \
-            "emoji@sw=Emoji"
           xcrun simctl spawn "$udid" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
           xcrun simctl shutdown "$udid"
           xcrun simctl boot "$udid"
           xcrun simctl bootstatus "$udid" -b
 
       - name: 采集截图和按键坐标
+        env:
+          LAYOUT: ${{ inputs.layout }}
         run: |
           set -o pipefail
           status=0
@@ -62,24 +61,17 @@ jobs:
               -resultBundlePath "$RUNNER_TEMP/$name-$appearance.xcresult" | tail -80 || status=1
           }
           tests=ReferenceUITests/CaptureTests
-          # 系统对同一种语言只保留一个键盘，9 键必须单独启用后再采集。
-          # 先采 9 键：这一轮失败时仍能拿到其余结果。
-          xcrun simctl spawn "$UDID" defaults write -g AppleKeyboards -array \
-            "zh_Hans-Pinyin@sw=Pinyin10-Simplified;hw=Automatic" "en_US@sw=QWERTY;hw=Automatic"
-          xcrun simctl shutdown "$UDID"
-          xcrun simctl boot "$UDID"
-          xcrun simctl bootstatus "$UDID" -b > /dev/null
-          for appearance in light dark; do
-            capture nine "$appearance" -only-testing:$tests/testPinyin9 -only-testing:$tests/testPinyin9Landscape
-          done
-          xcrun simctl spawn "$UDID" defaults write -g AppleKeyboards -array \
-            "zh_Hans-Pinyin@sw=Pinyin-Simplified;hw=Automatic" "en_US@sw=QWERTY;hw=Automatic" "emoji@sw=Emoji"
-          xcrun simctl shutdown "$UDID"
-          xcrun simctl boot "$UDID"
-          xcrun simctl bootstatus "$UDID" -b > /dev/null
-          for appearance in light dark; do
-            capture full "$appearance" -skip-testing:$tests/testPinyin9 -skip-testing:$tests/testPinyin9Landscape
-          done
+          # 9 键由测试在系统设置中启用，之后 26 键不再可用，所以放在最后。
+          if [ "$LAYOUT" != nine ]; then
+            for appearance in light dark; do
+              capture full "$appearance" -skip-testing:$tests/testPinyin9 -skip-testing:$tests/testPinyin9Landscape
+            done
+          fi
+          if [ "$LAYOUT" != full ]; then
+            for appearance in light dark; do
+              capture nine "$appearance" -only-testing:$tests/testPinyin9 -only-testing:$tests/testPinyin9Landscape
+            done
+          fi
           exit $status
 
       - name: 导出附件
