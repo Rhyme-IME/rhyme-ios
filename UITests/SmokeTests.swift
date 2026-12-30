@@ -122,6 +122,9 @@ final class SmokeTests: XCTestCase {
                 intro.tap()
             } else if globe.exists {
                 globe.tap()
+            } else {
+                // 切换过程中键盘偶尔会整个收起，需要重新聚焦输入框。
+                element(app, "trial").tap()
             }
         }
         record(app, "rime-missing")

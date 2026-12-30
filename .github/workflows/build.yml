@@ -132,6 +132,10 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/smoke"
           xcrun simctl spawn "$SMOKE_UDID" log show --last 15m --predicate 'subsystem == "dev.sor85.rime"' > "$RUNNER_TEMP/smoke/keyboard.log" || true
+          # 扩展启动失败时不会有自己的日志，要看系统对该进程的记录。
+          xcrun simctl spawn "$SMOKE_UDID" log show --last 15m --style compact \
+            --predicate '(process == "Keyboard" AND messageType >= 16) OR (eventMessage CONTAINS "dev.sor85.rime.keyboard" AND process IN {"runningboardd", "launchd_sim", "ReportCrash", "SpringBoard", "Rime"})' \
+            | tail -2000 > "$RUNNER_TEMP/smoke/extension.log" || true
           if [ -d "$RUNNER_TEMP/smoke.xcresult" ]; then
             xcrun xcresulttool export attachments --path "$RUNNER_TEMP/smoke.xcresult" --output-path "$RUNNER_TEMP/smoke/test"
           fi
