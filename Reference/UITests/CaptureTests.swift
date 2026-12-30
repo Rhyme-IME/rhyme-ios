@@ -161,23 +161,34 @@ final class CaptureTests: XCTestCase {
         return result
     }
 
-    /// 系统不采用直接写入的 AppleKeyboards，布局只能在系统设置中切换。
+    /// 全键盘和九宫格会同时出现在系统设置里，但 activeInputModes 只返回其中的全键盘。
+    /// 删掉全键盘后，九宫格才能被宿主 App 选中。
     private func selectNineKeys() throws {
         let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+        settings.terminate()
         settings.launch()
-        let steps = [
-            ["通用", "General"], ["键盘", "Keyboard"], ["键盘", "Keyboards"],
-            ["简体中文", "Chinese, Simplified", "Chinese (Simplified"],
-            ["拼音 - 10", "拼音 – 10", "拼音-10", "10", "九宫格", "9", "Pinyin - 10", "Pinyin – 10", "Ten"],
-        ]
-        for (index, names) in steps.enumerated() {
+        for names in [["通用", "General"], ["键盘", "Keyboard"], ["键盘", "Keyboards"]] {
             guard tapRow(names, in: settings) else {
-                try record(settings, "settings-\(index)-missing")
+                try record(settings, "settings-missing")
                 return XCTFail("设置中找不到：\(names)")
             }
-            settle()
-            try record(settings, "settings-\(index)")
         }
+        settle()
+        try record(settings, "settings-before")
+        let nine = settings.cells.matching(NSPredicate(format: "identifier CONTAINS %@", Self.nine)).firstMatch
+        XCTAssertTrue(nine.waitForExistence(timeout: 5), "键盘列表中没有九宫格")
+        let full = settings.cells.matching(NSPredicate(format: "identifier CONTAINS %@", "sw=Pinyin-Simplified")).firstMatch
+        if full.exists {
+            full.swipeLeft()
+            settle()
+            try record(settings, "settings-swiped")
+            let delete = settings.buttons.matching(NSPredicate(format: "label IN %@", ["删除", "Delete"])).firstMatch
+            XCTAssertTrue(delete.waitForExistence(timeout: 5), "没有出现删除按钮")
+            delete.tap()
+            settle()
+        }
+        try record(settings, "settings-after")
+        XCTAssertFalse(full.exists, "全键盘没有删除")
         settings.terminate()
     }
 
