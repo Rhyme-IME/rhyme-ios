@@ -25,44 +25,46 @@ final class CaptureTests: XCTestCase {
         continueAfterFailure = true
     }
 
-    func testPinyin26Light() throws { try capture26(.light) }
-    func testPinyin26Dark() throws { try capture26(.dark) }
-    func testPinyin9Light() throws { try capture9(.light) }
-    func testPinyin9Dark() throws { try capture9(.dark) }
-    func testEnglishLight() throws { try captureEnglish(.light) }
-    func testEnglishDark() throws { try captureEnglish(.dark) }
+    // 深浅色由工作流用 simctl 切换，每种外观各运行一遍。
+    private let appearance = ProcessInfo.processInfo.environment["APPEARANCE"] ?? "light"
 
-    private func capture26(_ appearance: XCUIDevice.Appearance) throws {
-        let app = launch("sw=Pinyin-Simplified", appearance)
-        let name = "pinyin26-\(suffix(appearance))"
+    func testPinyin26() throws {
+        let app = launch("sw=Pinyin-Simplified")
+        let name = "pinyin26-\(appearance)"
         try record(app, "\(name)-idle")
         for key in ["n", "i", "h", "a", "o"] { tap(app, [key, key.uppercased()]) }
         try record(app, "\(name)-composing")
         app.terminate()
 
-        let pages = launch("sw=Pinyin-Simplified", appearance)
+        let pages = launch("sw=Pinyin-Simplified")
         tap(pages, ["more", "numbers", "123", "数字"])
         try record(pages, "\(name)-numbers")
         tap(pages, ["shift", "symbols", "#+=", "符号"])
         try record(pages, "\(name)-symbols")
     }
 
-    private func capture9(_ appearance: XCUIDevice.Appearance) throws {
-        let app = launch("sw=Pinyin10-Simplified", appearance)
-        let name = "pinyin9-\(suffix(appearance))"
+    func testPinyin9() throws {
+        let app = launch("sw=Pinyin10-Simplified")
+        let name = "pinyin9-\(appearance)"
         try record(app, "\(name)-idle")
-        for key in ["MNO", "GHI", "GHI", "ABC", "MNO"] { tap(app, [key, key.lowercased()]) }
+        // 按键名称未知，用五列四行的位置点出 64426（ni hao）。
+        let keyboard = app.keyboards.firstMatch
+        for (x, y) in [(0.7, 0.36), (0.3, 0.36), (0.3, 0.36), (0.5, 0.13), (0.7, 0.36)] {
+            keyboard.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)).tap()
+            settle()
+        }
         try record(app, "\(name)-composing")
         app.terminate()
 
-        let pages = launch("sw=Pinyin10-Simplified", appearance)
-        tap(pages, ["more", "numbers", "123", "数字"])
+        let pages = launch("sw=Pinyin10-Simplified")
+        pages.keyboards.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.13)).tap()
+        settle()
         try record(pages, "\(name)-numbers")
     }
 
-    private func captureEnglish(_ appearance: XCUIDevice.Appearance) throws {
-        let app = launch("en_US", appearance)
-        let name = "english-\(suffix(appearance))"
+    func testEnglish() throws {
+        let app = launch("en_US")
+        let name = "english-\(appearance)"
         try record(app, "\(name)-shifted")
         tap(app, ["H", "h"])
         try record(app, "\(name)-lower")
@@ -72,17 +74,14 @@ final class CaptureTests: XCTestCase {
         try record(app, "\(name)-symbols")
     }
 
-    private func suffix(_ appearance: XCUIDevice.Appearance) -> String {
-        appearance == .dark ? "dark" : "light"
-    }
-
-    private func launch(_ keyboard: String, _ appearance: XCUIDevice.Appearance) -> XCUIApplication {
-        XCUIDevice.shared.appearance = appearance
+    private func launch(_ keyboard: String) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["KB_ID"] = keyboard
         app.launch()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 20), "键盘没有弹出")
         settle()
+        let modes = app.textViews["input"].label
+        XCTAssertTrue(modes.contains(keyboard), "系统没有启用 \(keyboard)，现有：\(modes)")
         return app
     }
 

@@ -51,13 +51,24 @@ jobs:
       - name: 采集截图和按键坐标
         run: |
           set -o pipefail
-          xcodebuild test -project Reference/Reference.xcodeproj -scheme Reference \
-            -destination "id=$UDID" -parallel-testing-enabled NO \
-            -resultBundlePath "$RUNNER_TEMP/reference.xcresult" | tail -150
+          status=0
+          for appearance in light dark; do
+            xcrun simctl ui "$UDID" appearance "$appearance"
+            # TEST_RUNNER_ 前缀的变量会传给测试进程。
+            TEST_RUNNER_APPEARANCE=$appearance xcodebuild test \
+              -project Reference/Reference.xcodeproj -scheme Reference \
+              -destination "id=$UDID" -parallel-testing-enabled NO \
+              -resultBundlePath "$RUNNER_TEMP/$appearance.xcresult" | tail -80 || status=1
+          done
+          exit $status
 
       - name: 导出附件
         if: always()
-        run: xcrun xcresulttool export attachments --path "$RUNNER_TEMP/reference.xcresult" --output-path "$RUNNER_TEMP/reference"
+        run: |
+          for appearance in light dark; do
+            xcrun xcresulttool export attachments --path "$RUNNER_TEMP/$appearance.xcresult" \
+              --output-path "$RUNNER_TEMP/reference/$appearance"
+          done
 
       - uses: actions/upload-artifact@v4
         if: always()

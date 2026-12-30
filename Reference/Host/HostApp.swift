@@ -30,10 +30,18 @@ final class PinnedTextView: UITextView {
 
     override var textInputMode: UITextInputMode? {
         let wanted = ProcessInfo.processInfo.environment["KB_ID"] ?? ""
-        let match = UITextInputMode.activeInputModes.first {
-            ($0.value(forKey: "identifier") as? String)?.contains(wanted) == true
+        let modes = UITextInputMode.activeInputModes
+        // 供测试核对：找不到目标键盘时不能悄悄换成别的键盘。
+        accessibilityLabel = modes.map(Self.layoutIdentifier).joined(separator: " | ")
+        return modes.first { Self.layoutIdentifier($0).contains(wanted) } ?? super.textInputMode
+    }
+
+    /// `identifier` 只有语言（如 zh_Hans-Pinyin），布局信息在 `identifierWithLayouts` 里。
+    private static func layoutIdentifier(_ mode: UITextInputMode) -> String {
+        for key in ["identifierWithLayouts", "identifier"] where mode.responds(to: NSSelectorFromString(key)) {
+            if let value = mode.value(forKey: key) as? String { return value }
         }
-        return match ?? super.textInputMode
+        return ""
     }
 
     override func didMoveToWindow() {
