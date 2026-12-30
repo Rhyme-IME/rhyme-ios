@@ -1,0 +1,49 @@
+name: 编译 librime
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/build-librime.sh"
+      - ".github/workflows/librime.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: Frameworks/Rime.xcframework
+          key: librime-xcode27.2-${{ hashFiles('scripts/build-librime.sh') }}
+
+      - name: 编译真机和模拟器静态库
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: ./scripts/build-librime.sh iphoneos iphonesimulator
+
+      - name: 检查产物
+        run: |
+          set -euo pipefail
+          find Frameworks/Rime.xcframework -name '*.a' | while read -r lib; do
+            echo "== $lib"
+            xcrun lipo -info "$lib"
+            xcrun nm -gU "$lib" 2>/dev/null > "$RUNNER_TEMP/symbols.txt"
+            # 插件的注册函数是 C++ 符号，名字带修饰。
+            for symbol in _rime_get_api __Z23rime_require_module_luav __Z28rime_require_module_octagramv; do
+              grep -q " $symbol$" "$RUNNER_TEMP/symbols.txt" || { echo "::error::$lib 缺少 $symbol"; exit 1; }
+            done
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Rime.xcframework
+          path: Frameworks/Rime.xcframework
