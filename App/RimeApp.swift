@@ -1,0 +1,194 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+@main
+struct RimeApp: App {
+    @State private var sync: SyncService
+    @State private var model: ModelStore
+    private let storage: Storage
+
+    init() {
+        let storage = Storage.current()
+        self.storage = storage
+        _sync = State(initialValue: SyncService(storage: storage))
+        _model = State(initialValue: ModelStore(storage: storage))
+    }
+
+    var body: some Scene {
+        WindowGroup {
+            NavigationStack {
+                SettingsView(storage: storage)
+            }
+            .environment(sync)
+            .environment(model)
+            .task {
+                if sync.isConfigured { await sync.sync() }
+            }
+        }
+    }
+}
+
+struct SettingsView: View {
+    let storage: Storage
+    @Environment(SyncService.self) private var sync
+    @Environment(\.openURL) private var openURL
+    @State private var settings: KeyboardSettings
+    @State private var trial = ""
+
+    init(storage: Storage) {
+        self.storage = storage
+        _settings = State(initialValue: KeyboardSettings.load(from: storage))
+    }
+
+    var body: some View {
+        Form {
+            if !storage.isShared {
+                Section {
+                    Label("签名中没有 App Group，键盘无法读取同步后的词库。重新签名时需要保留 App Group 权限。", systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.red)
+                }
+            }
+
+            Section {
+                Button("打开系统设置") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                }
+                TextField("试输入", text: $trial, axis: .vertical)
+            } header: {
+                Text("启用键盘")
+            } footer: {
+                Text("在“键盘”中打开 Rime，并打开“允许完全访问”。未打开时，键盘无法保存词频。")
+            }
+
+            Section("键盘布局") {
+                Picker("中文键盘", selection: $settings.layout) {
+                    Text("拼音 26 键").tag(KeyboardSettings.Layout.full)
+                    Text("拼音 9 键").tag(KeyboardSettings.Layout.nine)
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+            }
+
+            Section("词库与模型") {
+                NavigationLink {
+                    SyncView()
+                } label: {
+                    LabeledContent("WebDAV 同步", value: sync.isConfigured ? "已设置" : "未设置")
+                }
+                NavigationLink("语言模型") { ModelView() }
+            }
+        }
+        .navigationTitle("Rime")
+        .onChange(of: settings) { _, new in try? new.save(to: storage) }
+    }
+}
+
+struct SyncView: View {
+    @Environment(SyncService.self) private var sync
+
+    var body: some View {
+        @Bindable var sync = sync
+        Form {
+            Section {
+                TextField("https://example.com/dav", text: $sync.configuration.server)
+                    .keyboardType(.URL)
+                TextField("用户名", text: $sync.configuration.username)
+                    .textContentType(.username)
+                SecureField("密码", text: $sync.password)
+                    .textContentType(.password)
+            } header: {
+                Text("服务器")
+            } footer: {
+                if sync.configuration.isPlainHTTP {
+                    Text("HTTP 连接不加密，账号和词库会以明文传输，只适合在可信的局域网中使用。")
+                }
+            }
+
+            Section {
+                LabeledContent("同步目录") {
+                    TextField("Rime/sync", text: $sync.configuration.directory)
+                        .multilineTextAlignment(.trailing)
+                }
+                LabeledContent("本机名称") {
+                    TextField("iphone", text: $sync.configuration.deviceID)
+                        .multilineTextAlignment(.trailing)
+                }
+            } footer: {
+                Text("同步目录对应 PC 端 installation.yaml 中的 sync_dir。本机名称对应 installation_id，每台设备必须不同。")
+            }
+
+            Section {
+                Button("立即同步") {
+                    Task { await sync.sync() }
+                }
+                .disabled(sync.isRunning || !sync.isConfigured)
+                status
+            } footer: {
+                Text("打开 App 时会自动同步。PC 端需要先执行一次“用户资料同步”，词库才会出现在同步目录中。")
+            }
+        }
+        .autocorrectionDisabled()
+        .textInputAutocapitalization(.never)
+        .disabled(sync.isRunning)
+        .navigationTitle("WebDAV 同步")
+        .onDisappear { try? sync.saveConfiguration() }
+    }
+
+    @ViewBuilder private var status: some View {
+        switch sync.status {
+        case .idle:
+            EmptyView()
+        case .running(let step):
+            HStack {
+                Text(step)
+                Spacer()
+                ProgressView()
+            }
+        case .finished(let date, let downloaded, let uploaded):
+            LabeledContent("同步完成", value: date.formatted(date: .omitted, time: .shortened))
+            LabeledContent("下载 / 上传", value: "\(downloaded) / \(uploaded) 个词库")
+        case .failed(let message):
+            Text(message).foregroundStyle(.red)
+        }
+    }
+}
+
+struct ModelView: View {
+    @Environment(ModelStore.self) private var model
+    @State private var isImporting = false
+
+    var body: some View {
+        Form {
+            Section {
+                switch model.status {
+                case .missing:
+                    Button("下载模型（约 384 MB）") { model.download() }
+                    Button("从文件导入") { isImporting = true }
+                case .downloading(let fraction):
+                    ProgressView(value: fraction) {
+                        Text("正在下载 \(fraction.formatted(.percent.precision(.fractionLength(0))))")
+                    }
+                    Button("取消下载", role: .cancel) { model.cancel() }
+                case .verifying:
+                    HStack {
+                        Text("正在校验")
+                        Spacer()
+                        ProgressView()
+                    }
+                case .ready:
+                    Toggle("使用语言模型", isOn: Binding { model.isEnabled } set: { model.setEnabled($0) })
+                    Button("删除模型", role: .destructive) { model.delete() }
+                }
+                if let message = model.errorMessage {
+                    Text(message).foregroundStyle(.red)
+                }
+            } footer: {
+                Text("万象语法模型用于改善长句的候选排序。开关在下次弹出键盘时生效，不影响个人词库。")
+            }
+        }
+        .navigationTitle("语言模型")
+        .fileImporter(isPresented: $isImporting, allowedContentTypes: [.data]) { result in
+            if case .success(let url) = result { model.importFile(url) }
+        }
+    }
+}

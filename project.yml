@@ -1,0 +1,96 @@
+name: Rime
+options:
+  bundleIdPrefix: dev.sor85
+  deploymentTarget:
+    iOS: "26.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1"
+    # 侧载工具负责正式签名，构建时只由 scripts/package-ipa.sh 写入权限声明。
+    CODE_SIGNING_ALLOWED: "NO"
+    # 插件靠静态构造函数注册，必须完整载入静态库。
+    OTHER_LDFLAGS: ["$(inherited)", "-force_load", "$(BUILT_PRODUCTS_DIR)/libRime.a", "-lc++"]
+packages:
+  RimeSync:
+    path: Packages/RimeSync
+targets:
+  Rime:
+    type: application
+    platform: iOS
+    sources:
+      - App
+      - Shared
+      - Engine/RimeEngine.swift
+      - path: Resources/SharedSupport
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - target: Keyboard
+      - package: RimeSync
+      - framework: Frameworks/Rime.xcframework
+        embed: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.sor85.rime
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Rime
+        CFBundleDevelopmentRegion: zh-Hans
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        # 服务器地址由用户填写，局域网内的 NAS 常常只提供 HTTP。
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        NSLocalNetworkUsageDescription: 用于连接局域网内的 WebDAV 服务器，同步个人词库。
+    entitlements:
+      path: App/Rime.entitlements
+      properties:
+        com.apple.security.application-groups: [group.dev.sor85.rime]
+  Keyboard:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Keyboard
+      - Shared
+      - Engine/RimeEngine.swift
+    dependencies:
+      - framework: Frameworks/Rime.xcframework
+        embed: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.sor85.rime.keyboard
+        APPLICATION_EXTENSION_API_ONLY: "YES"
+    info:
+      path: Keyboard/Info.plist
+      properties:
+        CFBundleDisplayName: Rime
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.keyboard-service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).KeyboardViewController
+          NSExtensionAttributes:
+            IsASCIICapable: true
+            PrefersRightToLeft: false
+            PrimaryLanguage: zh-Hans
+            RequestsOpenAccess: true
+    entitlements:
+      path: Keyboard/Keyboard.entitlements
+      properties:
+        com.apple.security.application-groups: [group.dev.sor85.rime]
+schemes:
+  Rime:
+    build:
+      targets:
+        Rime: all
