@@ -104,10 +104,64 @@ func test() throws {
     }
 }
 
+/// PC 端为万象标准版全拼，用户词库名 wanxiang。快照内容仿照 Windows 端导出的格式。
+func testDesktop() throws {
+    let sync = work.appending(component: "desktop-sync")
+    let user = work.appending(component: "desktop-phone")
+    let windows = sync.appending(component: "windows")
+    try FileManager.default.createDirectory(at: windows, withIntermediateDirectories: true)
+    try FileManager.default.createDirectory(at: user, withIntermediateDirectories: true)
+    try "installation_id: \"iphone\"\nsync_dir: \"\(sync.path)\"\n"
+        .write(to: user.appending(component: "installation.yaml"), atomically: true, encoding: .utf8)
+    // Windows 端写出的文件以 CRLF 换行；c 为负数表示在 PC 上删除过的词。
+    let original = [
+        "# Rime user dictionary", "#@/db_name\twanxiang", "#@/db_type\tuserdb",
+        "#@/rime_version\t1.13.1", "#@/tick\t120", "#@/user_id\twindows",
+        "hǎo zǐ xuān \t郝梓萱\tc=6 d=2.5 t=118", "nǐ hào \t你号\tc=-3 d=0.01 t=100", "",
+    ].joined(separator: "\r\n")
+    let snapshot = windows.appending(component: "wanxiang.userdb.txt")
+    try Data(original.utf8).write(to: snapshot)
+
+    let phone = RimeEngine(sharedDirectory: shared, userDirectory: user)
+    try phone.syncUserDictionaries(in: sync)
+    for (schema, keys) in [("wanxiang", "haozixuan"), ("wanxiang_t9", "426949826")] {
+        try phone.open(schema: schema)
+        let result = type(phone, keys)
+        check("\(schema) 能打出 PC 端自造词", result.first == "郝梓萱", "\(result)")
+    }
+
+    // 在 9 键上逐字造词，26 键和 PC 端都应能使用。
+    phone.clear()
+    for key in "546682436".unicodeScalars { phone.process(key: Int32(key.value)) }
+    for character in ["靳", "沐", "辰"] {
+        guard let index = phone.candidates(limit: 3000).firstIndex(where: { $0.text == character }) else { break }
+        phone.select(index)
+    }
+    let made = phone.takeCommit()
+    check("9 键逐字造词", made == "靳沐辰", made ?? "无")
+    try phone.open(schema: "wanxiang")
+    let shared26 = type(phone, "jinmuchen")
+    check("26 键能打出 9 键造的词", shared26.first == "靳沐辰", "\(shared26)")
+    phone.close()
+    try phone.syncUserDictionaries(in: sync)
+
+    let files = try FileManager.default.contentsOfDirectory(atPath: user.path).filter { $0.hasSuffix(".userdb") }
+    check("9 键没有产生单独的用户词库", files.contains("wanxiang.userdb") && !files.contains { $0.contains("t9") }, "\(files)")
+    let exported = try String(contentsOf: sync.appending(components: "iphone", "wanxiang.userdb.txt"), encoding: .utf8)
+    check("快照词库名与 PC 端一致", exported.contains("#@/db_name\twanxiang\n"), exported)
+    check("快照编码与 PC 端一致", exported.contains("hǎo zǐ xuān \t郝梓萱\tc=6 "), exported)
+    check("9 键造的词写入 wanxiang 快照", exported.contains("\t靳沐辰\tc=1 "), exported)
+    check("保留 PC 端的删除标记", exported.contains("nǐ hào \t你号\tc=-3 "), exported)
+    check("没有残留换行符", !exported.contains("\r"))
+    check("不改动 PC 端的快照", try Data(contentsOf: snapshot) == Data(original.utf8))
+}
+
 do {
     switch arguments[1] {
     case "prebuild": try prebuild()
-    case "test": try test()
+    case "test":
+        try test()
+        try testDesktop()
     default: fatalError("未知命令：\(arguments[1])")
     }
 } catch {

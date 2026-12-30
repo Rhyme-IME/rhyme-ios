@@ -31,6 +31,8 @@ IPA 由 `.github/workflows/build.yml` 构建。推送会取消同一分支上正
 - 键盘的尺寸和颜色以 `Reference` 的采集结果为准，不凭印象调整。
 - 依赖版本以提交号或 SHA-256 锁定在脚本里；升级内置组件时同步更新 `Resources/THIRD_PARTY_NOTICES.txt`。
 
+- 内置方案固定为万象标准版，26 键（`wanxiang`）和 9 键（`wanxiang_t9`）都必须写入 `wanxiang.userdb`，这是与 PC 端互通的前提。升级万象后要确认 `Engine/Tests` 中的 PC 端兼容测试仍然通过。
+
 ## 数据安全
 
 - 同步只写入本机设备目录，不修改、不删除其他设备的快照；`WebDAVClient` 不提供删除接口。
