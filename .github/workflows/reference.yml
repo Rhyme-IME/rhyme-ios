@@ -1,0 +1,66 @@
+name: 采集原生键盘
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "Reference/**"
+      - ".github/workflows/reference.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  capture:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 生成工程
+        run: |
+          brew install xcodegen
+          cd Reference && xcodegen generate
+
+      - name: 准备 iOS 27.2 模拟器和系统键盘
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+          runtime=com.apple.CoreSimulator.SimRuntime.iOS-27-2
+          type=$(xcrun simctl list devicetypes -j | python3 -c 'import json,sys; print(next(d["identifier"] for d in json.load(sys.stdin)["devicetypes"] if d["name"]=="iPhone 18 Pro"))')
+          udid=$(xcrun simctl create Reference "$type" "$runtime")
+          echo "UDID=$udid" >> "$GITHUB_ENV"
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl spawn "$udid" defaults write -g AppleLanguages -array zh-Hans-CN en-US
+          xcrun simctl spawn "$udid" defaults write -g AppleLocale zh_CN
+          xcrun simctl spawn "$udid" defaults write -g AppleKeyboards -array \
+            "zh_Hans-Pinyin@sw=Pinyin-Simplified;hw=Automatic" \
+            "zh_Hans-Pinyin@sw=Pinyin10-Simplified;hw=Automatic" \
+            "en_US@sw=QWERTY;hw=Automatic" \
+            "emoji@sw=Emoji"
+          xcrun simctl spawn "$udid" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
+          xcrun simctl shutdown "$udid"
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+
+      - name: 采集截图和按键坐标
+        run: |
+          set -o pipefail
+          xcodebuild test -project Reference/Reference.xcodeproj -scheme Reference \
+            -destination "id=$UDID" -parallel-testing-enabled NO \
+            -resultBundlePath "$RUNNER_TEMP/reference.xcresult" | tail -150
+
+      - name: 导出附件
+        if: always()
+        run: xcrun xcresulttool export attachments --path "$RUNNER_TEMP/reference.xcresult" --output-path "$RUNNER_TEMP/reference"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reference
+          path: ${{ runner.temp }}/reference

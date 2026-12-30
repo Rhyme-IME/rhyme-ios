@@ -1,0 +1,13 @@
+.DS_Store
+.env
+.env.*
+*.xcodeproj/
+*.xcresult
+DerivedData/
+build/
+.build/
+Vendor/
+Frameworks/*.xcframework
+*.ipa
+*.gram
+*.userdb/
