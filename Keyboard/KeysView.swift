@@ -192,6 +192,8 @@ private final class KeyView: UIView {
     private let style: KeyStyle
     private let label = UILabel()
     private let icon = UIImageView()
+    private let badge = UILabel()
+    private var metrics = KeyStyle.TextMetrics(size: 22, baseline: 28)
 
     init(style: KeyStyle) {
         self.style = style
@@ -208,7 +210,10 @@ private final class KeyView: UIView {
         icon.contentMode = .center
         icon.preferredSymbolConfiguration = style.symbolConfiguration
         addSubview(label)
+        badge.font = .systemFont(ofSize: 13)
+        badge.textColor = style.badgeForeground
         addSubview(icon)
+        addSubview(badge)
     }
 
     @available(*, unavailable)
@@ -216,7 +221,11 @@ private final class KeyView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        label.frame = bounds.insetBy(dx: 2, dy: 0)
+        // 原生按基线对齐，直接居中会偏低约 2pt。
+        let offset = (bounds.height - KeyStyle.referenceHeight) / 2
+        label.frame = CGRect(x: 2 + metrics.dx, y: metrics.baseline + offset - label.font.ascender + 1.0 / 3, width: bounds.width - 4, height: label.font.lineHeight)
+        let size = badge.intrinsicContentSize
+        badge.frame = CGRect(x: bounds.maxX - 5 - size.width, y: bounds.maxY - 2.5 - size.height, width: size.width, height: size.height)
         icon.frame = bounds
     }
 
@@ -228,12 +237,13 @@ private final class KeyView: UIView {
     private func updateContent() {
         guard let key else { return }
         let color = key.role == .prominent ? style.prominentForeground : style.foreground
-        label.font = key.role == .input ? style.inputFont : style.functionFont
         label.textColor = color
         icon.tintColor = color
         switch key.face {
         case .text(let text):
-            label.text = text
+            metrics = style.textMetrics(key, text)
+            label.font = .systemFont(ofSize: metrics.size, weight: .light)
+            label.text = metrics.glyph ?? text
             icon.image = nil
             accessibilityLabel = key.spokenName ?? text
         case .symbol(let name):
@@ -241,6 +251,8 @@ private final class KeyView: UIView {
             icon.image = UIImage(systemName: name)
             accessibilityLabel = key.spokenName
         }
+        badge.text = key.badge
+        setNeedsLayout()
         updateBackground()
     }
 

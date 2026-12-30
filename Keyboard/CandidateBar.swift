@@ -1,29 +1,46 @@
 import UIKit
 
-/// 横向滚动的候选栏。
+/// 候选栏。收起时横向滚动，展开后占满键盘并纵向滚动。
 final class CandidateBar: UIView, UICollectionViewDataSource, UICollectionViewDelegateFlowLayout {
     struct Style {
         var font: UIFont
         var foreground: UIColor
         var highlight: UIColor
         var cornerRadius: CGFloat
+        var separator: UIColor
         /// 候选文字左右各留的空白。
         var padding: CGFloat
+        var rowHeight: CGFloat
+        /// 右侧展开按钮的宽度。
+        var buttonWidth: CGFloat
     }
+
+    var isExpanded = false {
+        didSet {
+            guard isExpanded != oldValue else { return }
+            layout.scrollDirection = isExpanded ? .vertical : .horizontal
+            collection.setContentOffset(.zero, animated: false)
+            updateButton()
+            setNeedsLayout()
+        }
+    }
+    var onToggle: () -> Void = {}
 
     var onSelect: (Int) -> Void = { _ in }
     /// 滚动接近末尾时请求更多候选，参数是已有数量。
     var onNeedMore: (Int) -> Void = { _ in }
 
     private let style: Style
+    private let layout = UICollectionViewFlowLayout()
     private let collection: UICollectionView
+    private let button = UIButton(type: .system)
+    private let separator = UIView()
     private var items: [RimeCandidateItem] = []
     /// 已经请求过的起点，避免滚动时重复请求。
     private var requested = 0
 
     init(style: Style) {
         self.style = style
-        let layout = UICollectionViewFlowLayout()
         layout.scrollDirection = .horizontal
         layout.minimumLineSpacing = 0
         layout.minimumInteritemSpacing = 0
@@ -31,11 +48,14 @@ final class CandidateBar: UIView, UICollectionViewDataSource, UICollectionViewDe
         super.init(frame: .zero)
         collection.backgroundColor = .clear
         collection.showsHorizontalScrollIndicator = false
-        collection.alwaysBounceHorizontal = true
         collection.dataSource = self
         collection.delegate = self
         collection.register(Cell.self, forCellWithReuseIdentifier: "candidate")
-        addSubview(collection)
+        separator.backgroundColor = style.separator
+        button.tintColor = style.foreground
+        button.addAction(UIAction { [weak self] _ in self?.onToggle() }, for: .touchUpInside)
+        [collection, separator, button].forEach(addSubview)
+        updateButton()
     }
 
     @available(*, unavailable)
@@ -43,14 +63,27 @@ final class CandidateBar: UIView, UICollectionViewDataSource, UICollectionViewDe
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        guard collection.frame != bounds else { return }
-        collection.frame = bounds
-        collection.collectionViewLayout.invalidateLayout()
+        let width = bounds.width - style.buttonWidth
+        button.frame = CGRect(x: width, y: 4, width: style.buttonWidth, height: style.rowHeight)
+        separator.frame = CGRect(x: width - 1.33, y: 10.33, width: 1, height: 34.33)
+        let frame = CGRect(x: 1, y: 0, width: width - 1, height: bounds.height)
+        guard collection.frame != frame else { return }
+        collection.frame = frame
+        layout.invalidateLayout()
+    }
+
+    private func updateButton() {
+        let symbol = UIImage.SymbolConfiguration(pointSize: 18)
+        button.setImage(UIImage(systemName: isExpanded ? "chevron.up" : "chevron.down", withConfiguration: symbol), for: .normal)
+        button.accessibilityLabel = isExpanded ? "收起候选" : "更多候选"
+        button.isHidden = items.isEmpty
+        separator.isHidden = items.isEmpty || isExpanded
     }
 
     func show(_ items: [RimeCandidateItem]) {
         self.items = items
         requested = 0
+        updateButton()
         collection.reloadData()
         collection.setContentOffset(.zero, animated: false)
     }
@@ -76,7 +109,7 @@ final class CandidateBar: UIView, UICollectionViewDataSource, UICollectionViewDe
     func collectionView(_ collectionView: UICollectionView, layout: UICollectionViewLayout, sizeForItemAt indexPath: IndexPath) -> CGSize {
         let text = items[indexPath.item].text as NSString
         let width = text.size(withAttributes: [.font: style.font]).width.rounded(.up) + style.padding * 2
-        return CGSize(width: max(width, 44), height: collectionView.bounds.height)
+        return CGSize(width: min(width, collectionView.bounds.width), height: style.rowHeight)
     }
 
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
@@ -108,8 +141,9 @@ final class CandidateBar: UIView, UICollectionViewDataSource, UICollectionViewDe
 
         override func layoutSubviews() {
             super.layoutSubviews()
-            label.frame = contentView.bounds
-            background.frame = contentView.bounds.insetBy(dx: 2, dy: 4)
+            // 原生的文字和高亮都比单元格中心低 4pt。
+            label.frame = contentView.bounds.offsetBy(dx: 0, dy: 4)
+            background.frame = CGRect(x: 6, y: 8, width: contentView.bounds.width - 12, height: contentView.bounds.height - 8)
         }
 
         func show(_ text: String, style: Style, isFirst: Bool) {

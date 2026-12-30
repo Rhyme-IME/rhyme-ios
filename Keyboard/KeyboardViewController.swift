@@ -27,6 +27,10 @@ final class KeyboardViewController: UIInputViewController {
         keysView.onMoveCursor = { [weak self] in self?.textDocumentProxy.adjustTextPosition(byCharacterOffset: $0) }
         keysView.onPress = { _ in UIDevice.current.playInputClick() }
         candidateBar.onSelect = { [weak self] in self?.session?.select($0) }
+        candidateBar.onToggle = { [weak self] in
+            guard let self else { return }
+            setCandidatesExpanded(!candidateBar.isExpanded)
+        }
         candidateBar.onNeedMore = { [weak self] start in
             self?.session?.loadCandidates(from: start, limit: 50) { self?.candidateBar.append($0, from: start) }
         }
@@ -50,8 +54,8 @@ final class KeyboardViewController: UIInputViewController {
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         let metrics = metrics
-        candidateBar.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: metrics.candidateHeight)
-        message.frame = candidateBar.frame.insetBy(dx: 12, dy: 0)
+        candidateBar.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: candidateBar.isExpanded ? metrics.totalHeight : metrics.candidateHeight)
+        message.frame = CGRect(x: 12, y: 0, width: view.bounds.width - 24, height: metrics.candidateHeight)
         keysView.frame = CGRect(x: 0, y: metrics.candidateHeight, width: view.bounds.width, height: metrics.keysHeight)
         reloadKeys()
     }
@@ -114,6 +118,13 @@ final class KeyboardViewController: UIInputViewController {
         session.stop()
         clearMarkedText()
         candidateBar.show([])
+        setCandidatesExpanded(false)
+    }
+
+    private func setCandidatesExpanded(_ expanded: Bool) {
+        candidateBar.isExpanded = expanded
+        keysView.isHidden = expanded
+        view.setNeedsLayout()
     }
 
     private func apply(_ update: InputSession.Update) {
@@ -134,6 +145,7 @@ final class KeyboardViewController: UIInputViewController {
             hasMarkedText = true
         }
         candidateBar.show(update.candidates)
+        if update.candidates.isEmpty { setCandidatesExpanded(false) }
     }
 
     private func clearMarkedText() {
@@ -215,21 +227,18 @@ extension UIInputView: @retroactive UIInputViewAudioFeedback {
     public var enableInputClicksWhenVisible: Bool { true }
 }
 
-// 待校准：以下颜色和字号目前是估计值，要用采集到的原生键盘截图替换。
+// 浅色取自 iOS 27.2 原生键盘的像素。待校准：深色和按下状态还没有采集到，目前是估计值。
 private extension KeyStyle {
     static var system: KeyStyle {
         KeyStyle(
             cornerRadius: 8.5,
-            inputFont: .systemFont(ofSize: 23),
-            functionFont: .systemFont(ofSize: 16),
             symbolConfiguration: UIImage.SymbolConfiguration(pointSize: 19),
             foreground: .label,
+            badgeForeground: .dynamic(light: UIColor(white: 0.8, alpha: 1), dark: UIColor(white: 1, alpha: 0.3)),
             prominentForeground: .white,
-            inputBackground: .dynamic(light: .white, dark: UIColor(white: 1, alpha: 0.3)),
-            functionBackground: .dynamic(light: UIColor(white: 0.68, alpha: 0.5), dark: UIColor(white: 1, alpha: 0.12)),
-            prominentBackground: .systemBlue,
-            pressedInputBackground: .dynamic(light: UIColor(white: 0.68, alpha: 0.5), dark: UIColor(white: 1, alpha: 0.12)),
-            pressedFunctionBackground: .dynamic(light: .white, dark: UIColor(white: 1, alpha: 0.3))
+            background: .dynamic(light: .white, dark: UIColor(white: 1, alpha: 0.3)),
+            pressedBackground: .dynamic(light: UIColor(white: 0.68, alpha: 0.5), dark: UIColor(white: 1, alpha: 0.12)),
+            prominentBackground: .systemBlue
         )
     }
 }
@@ -237,9 +246,10 @@ private extension KeyStyle {
 private extension CandidateBar.Style {
     static var system: CandidateBar.Style {
         CandidateBar.Style(
-            font: .systemFont(ofSize: 20), foreground: .label,
-            highlight: .dynamic(light: .white, dark: UIColor(white: 1, alpha: 0.2)),
-            cornerRadius: 8, padding: 12
+            font: .systemFont(ofSize: 19.5), foreground: .label,
+            highlight: .dynamic(light: UIColor(white: 1, alpha: 0.75), dark: UIColor(white: 1, alpha: 0.2)),
+            cornerRadius: 9, separator: UIColor(white: 0.5, alpha: 0.35),
+            padding: 10, rowHeight: 45, buttonWidth: 45
         )
     }
 }

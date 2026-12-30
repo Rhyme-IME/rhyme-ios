@@ -11,11 +11,12 @@ struct KeyboardMetrics {
     var totalHeight: CGFloat { candidateHeight + keysHeight }
     var keysHeight: CGFloat { insets.top + rowHeight * 4 + rowGap * 3 + insets.bottom }
 
-    /// 待校准：目前是估计值，要用 Reference 工程采集到的原生按键坐标替换。
+    /// 取自 iOS 27.2 原生拼音 26 键（iPhone 18 Pro，宽 402pt）的采集结果。
     static let portrait = KeyboardMetrics(
-        candidateHeight: 44, rowHeight: 43, columnGap: 6, rowGap: 11,
-        insets: UIEdgeInsets(top: 6, left: 6, bottom: 4, right: 6)
+        candidateHeight: 45, rowHeight: 43, columnGap: 6, rowGap: 11,
+        insets: UIEdgeInsets(top: 8, left: 20.0 / 3, bottom: 13, right: 20.0 / 3)
     )
+    /// 待校准：横屏还没有采集，目前是估计值。
     static let landscape = KeyboardMetrics(
         candidateHeight: 38, rowHeight: 32, columnGap: 6, rowGap: 7,
         insets: UIEdgeInsets(top: 4, left: 6, bottom: 3, right: 6)
@@ -36,7 +37,7 @@ struct KeyboardLayout {
         switch page {
         case .letters: layout == .nine && !isEnglish ? nineKeys() : letterKeys()
         case .numbers: symbolKeys(numberRows, switchTo: Key(action: .page(.symbols), face: .text("#+="), role: .function, spokenName: "更多符号"))
-        case .symbols: symbolKeys(symbolRows, switchTo: Key(action: .page(.numbers), face: .text("123"), role: .function, spokenName: "数字"))
+        case .symbols: symbolKeys(symbolRows, switchTo: Key(action: .page(.numbers), face: .text("123"), role: .function, spokenName: "数字", isCompact: true))
         }
     }
 
@@ -49,11 +50,11 @@ struct KeyboardLayout {
     private var symbolRows: [[String]] {
         isEnglish
             ? [chars("[]{}#%^*+="), chars("_\\|~<>€£¥•"), chars(".,?!'")]
-            : [chars("【】｛｝#%^*+="), chars("_—\\｜～《》$&·"), chars("…，。？！‘")]
+            : [chars("【】｛｝#%^*+="), chars("_—\\｜～《》$&·"), ["…", "，", "^_^", "？", "！", "'"]]
     }
 
     private var backspace: Key { Key(action: .backspace, face: .symbol("delete.left"), role: .function, spokenName: "删除") }
-    private var space: Key { Key(action: .space, face: .text(isEnglish ? "space" : "空格")) }
+    private var space: Key { Key(action: .space, face: .text(""), spokenName: "空格", badge: isEnglish ? "A" : "拼") }
     private var language: Key {
         Key(action: .toggleLanguage, face: .text(isEnglish ? "中" : "英"), role: .function, spokenName: isEnglish ? "切换到中文" : "切换到英文")
     }
@@ -63,12 +64,15 @@ struct KeyboardLayout {
     /// 十个等宽按键占满一行时的单键宽度，其他行按它对齐。
     private var unit: CGFloat { (contentWidth - metrics.columnGap * 9) / 10 }
     private var contentWidth: CGFloat { width - metrics.insets.left - metrics.insets.right }
+    /// 列距。原生键盘的功能键宽度都是列距的固定倍数，再减去一个间隙。
+    private var pitch: CGFloat { unit + metrics.columnGap }
+    private func span(_ columns: CGFloat) -> CGFloat { pitch * columns - metrics.columnGap }
 
     private func letterKeys() -> [PlacedKey] {
         let rows = ["qwertyuiop", "asdfghjkl", "zxcvbnm"].map { chars(isShifted ? $0.uppercased() : $0) }
         let shift = Key(
             action: .shift, face: .symbol(isShifted ? "shift.fill" : "shift"),
-            role: .function, spokenName: "大写", isSelected: isShifted
+            role: .function, spokenName: "大写"
         )
         return centered(rows[0], row: 0) + centered(rows[1], row: 1)
             + flanked(rows[2], row: 2, left: shift, keyWidth: unit)
@@ -76,10 +80,8 @@ struct KeyboardLayout {
     }
 
     private func symbolKeys(_ rows: [[String]], switchTo: Key) -> [PlacedKey] {
-        let side = sideWidth(count: 7, keyWidth: unit)
-        let count = CGFloat(rows[2].count)
-        let middle = contentWidth - side * 2 - metrics.columnGap * 4
-        let keyWidth = (middle - metrics.columnGap * (count - 1)) / count
+        // 中文第三行有 6 个标点，英文有 5 个，原生分别占 1.2 列和 1.4 列。
+        let keyWidth = span(rows[2].count == 6 ? 1.2 : 1.4)
         let back = Key(action: .page(.letters), face: .text(isEnglish ? "ABC" : "拼音"), role: .function, spokenName: "字母")
         return centered(rows[0], row: 0) + centered(rows[1], row: 1)
             + flanked(rows[2], row: 2, left: switchTo, keyWidth: keyWidth)
@@ -96,25 +98,17 @@ struct KeyboardLayout {
     private func flanked(_ characters: [String], row: Int, left: Key, keyWidth: CGFloat) -> [PlacedKey] {
         let count = CGFloat(characters.count)
         let total = keyWidth * count + metrics.columnGap * (count - 1)
-        let side = sideWidth(count: 7, keyWidth: unit)
+        let side = span(1.3)
         return [place(left, x: metrics.insets.left, width: side, row: row)]
             + line(characters, x: (width - total) / 2, keyWidth: keyWidth, row: row)
             + [place(backspace, x: width - metrics.insets.right - side, width: side, row: row)]
     }
 
-    private func sideWidth(count: CGFloat, keyWidth: CGFloat) -> CGFloat {
-        let middle = keyWidth * count + metrics.columnGap * (count - 1)
-        return (contentWidth - middle) / 2 - metrics.columnGap * 2
-    }
-
     private func bottomRow(pageKey: Key) -> [PlacedKey] {
-        let small = unit * 1.25 + metrics.columnGap / 2
-        let enter = small * 2 + metrics.columnGap
         var x = metrics.insets.left
         var result: [PlacedKey] = []
         for (key, keyWidth) in [
-            (pageKey, small), (language, small),
-            (space, contentWidth - enter * 2 - metrics.columnGap * 2), (returnKey, enter),
+            (pageKey, span(1.25)), (language, span(1.25)), (space, span(5)), (returnKey, span(2.5)),
         ] {
             result.append(place(key, x: x, width: keyWidth, row: 3))
             x += keyWidth + metrics.columnGap
