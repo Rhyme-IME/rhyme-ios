@@ -74,6 +74,66 @@ final class CaptureTests: XCTestCase {
         try record(app, "\(name)-symbols")
     }
 
+    func testPressed() throws {
+        let app = launch("sw=Pinyin-Simplified")
+        // 两侧的按键气泡形状不同，所以边缘和中间都要采集。
+        for key in ["q", "g", "p", "delete", "space"] {
+            let element = app.keyboards.firstMatch.descendants(matching: .any)[key].firstMatch
+            guard element.exists else {
+                XCTFail("找不到按键：\(key)")
+                continue
+            }
+            recordWhilePressing(element, "pressed-\(key)-\(appearance)")
+            settle()
+        }
+    }
+
+    func testExpandedCandidates() throws {
+        let app = launch("sw=Pinyin-Simplified")
+        for key in ["n", "i"] { tap(app, [key]) }
+        let more = app.buttons["More suggestions"].firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 5), "找不到展开候选的按钮")
+        more.tap()
+        settle()
+        try record(app, "expanded-\(appearance)")
+    }
+
+    func testLandscape() throws {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        for (name, keyboard) in [("pinyin26", "sw=Pinyin-Simplified"), ("pinyin9", "sw=Pinyin10-Simplified")] {
+            let app = launch(keyboard)
+            settle()
+            try record(app, "\(name)-landscape-\(appearance)")
+            app.terminate()
+        }
+    }
+
+    /// press 会阻塞主线程，按住期间的画面要在后台线程连续截取。
+    private func recordWhilePressing(_ element: XCUIElement, _ name: String) {
+        let lock = NSLock()
+        let finished = DispatchSemaphore(value: 0)
+        var shots: [XCUIScreenshot] = []
+        var isPressing = true
+        DispatchQueue.global(qos: .userInitiated).async {
+            while lock.withLock({ isPressing }) {
+                let shot = XCUIScreen.main.screenshot()
+                lock.withLock { shots.append(shot) }
+                Thread.sleep(forTimeInterval: 0.05)
+            }
+            finished.signal()
+        }
+        element.press(forDuration: 1.5)
+        lock.withLock { isPressing = false }
+        finished.wait()
+        for (index, shot) in shots.enumerated() {
+            let attachment = XCTAttachment(screenshot: shot, quality: .original)
+            attachment.name = "\(name)-\(index)"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+    }
+
     private func launch(_ keyboard: String) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["KB_ID"] = keyboard

@@ -242,7 +242,7 @@ private final class KeyView: UIView {
         switch key.face {
         case .text(let text):
             metrics = style.textMetrics(key, text)
-            label.font = .systemFont(ofSize: metrics.size, weight: .light)
+            label.font = .systemFont(ofSize: metrics.size, weight: KeyStyle.fontWeight)
             label.text = metrics.glyph ?? text
             icon.image = nil
             accessibilityLabel = key.spokenName ?? text

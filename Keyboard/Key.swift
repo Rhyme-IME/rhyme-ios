@@ -84,6 +84,8 @@ struct KeyStyle {
     ]
 
     static let referenceHeight: CGFloat = 43
+    /// 按笔画面积拟合，介于 light（-0.4）和 regular（0）之间。
+    static let fontWeight = UIFont.Weight(-0.25)
 
     var cornerRadius: CGFloat
     var symbolConfiguration: UIImage.SymbolConfiguration
