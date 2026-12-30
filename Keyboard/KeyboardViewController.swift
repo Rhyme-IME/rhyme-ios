@@ -12,6 +12,7 @@ final class KeyboardViewController: UIInputViewController {
     private let keysView = KeysView(style: .system)
     private let candidateBar = CandidateBar(style: .system)
     private let message = UILabel()
+    private let content = UIView()
     private var height: NSLayoutConstraint?
 
     // MARK: 生命周期
@@ -22,7 +23,17 @@ final class KeyboardViewController: UIInputViewController {
         message.textColor = .secondaryLabel
         message.textAlignment = .center
         message.numberOfLines = 2
-        [candidateBar, message, keysView].forEach(view.addSubview)
+        // 视图里没有自动布局的子视图时，系统会忽略高度约束，把键盘撑到约 460pt。
+        // 所以用一个贴满四边的容器承载内容，容器内部仍手动布局。
+        content.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(content)
+        NSLayoutConstraint.activate([
+            content.topAnchor.constraint(equalTo: view.topAnchor),
+            content.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            content.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            content.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+        ])
+        [candidateBar, message, keysView].forEach(content.addSubview)
 
         keysView.onAction = { [weak self] in self?.perform($0) }
         keysView.onMoveCursor = { [weak self] in self?.textDocumentProxy.adjustTextPosition(byCharacterOffset: $0) }
@@ -68,15 +79,13 @@ final class KeyboardViewController: UIInputViewController {
         reloadKeys()
     }
 
-    /// 视图内部不使用自动布局，updateViewConstraints 不一定会被调用，所以主动设置高度。
     private func updateHeight() {
         if let height {
             if height.constant != metrics.totalHeight { height.constant = metrics.totalHeight }
             return
         }
-        // 不打开时系统会忽略高度约束，沿用自己分配的高度。
-        inputView?.allowsSelfSizing = true
-        let constraint = view.heightAnchor.constraint(equalToConstant: metrics.totalHeight)
+        (view as? UIInputView)?.allowsSelfSizing = true
+        let constraint = content.heightAnchor.constraint(equalToConstant: metrics.totalHeight)
         // 系统会临时加自己的高度约束，优先级低一级可避免冲突。
         constraint.priority = UILayoutPriority(999)
         constraint.isActive = true
@@ -89,7 +98,7 @@ final class KeyboardViewController: UIInputViewController {
         super.viewDidAppear(animated)
         let constraints = view.constraintsAffectingLayout(for: .vertical).map(\.description).joined(separator: "\n")
         Logger(subsystem: "dev.sor85.rime", category: "layout")
-            .notice("frame \(self.view.frame.debugDescription, privacy: .public)\n\(constraints, privacy: .public)")
+            .notice("frame \(self.view.frame.debugDescription, privacy: .public) selfSizing \((self.view as? UIInputView)?.allowsSelfSizing == true)\n\(constraints, privacy: .public)")
     }
     #endif
 
