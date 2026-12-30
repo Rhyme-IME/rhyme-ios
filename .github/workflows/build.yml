@@ -2,6 +2,11 @@ name: 构建 IPA
 
 on:
   workflow_dispatch:
+    inputs:
+      ios27:
+        description: 使用 Xcode 27 构建，并在 iOS 27.2 模拟器中测试
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
@@ -16,7 +21,7 @@ on:
       - ".github/workflows/build.yml"
 
 concurrency:
-  group: build-${{ github.ref }}
+  group: build-${{ github.ref }}-${{ inputs.ios27 }}
   cancel-in-progress: true
 
 permissions:
@@ -24,10 +29,13 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-26
+    # iOS 26 与 27 的原生键盘位置不同，发布前两个版本都要测。xcode-27 机器较少，所以只在手动触发时使用。
+    runs-on: ${{ inputs.ios27 && 'xcode-27' || 'macos-26' }}
     timeout-minutes: 90
     env:
-      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/${{ inputs.ios27 && 'Xcode_27.2' || 'Xcode_26.6' }}.app/Contents/Developer
+      SMOKE_DEVICE: ${{ inputs.ios27 && 'iPhone 18 Pro' || 'iPhone 17 Pro' }}
+      SMOKE_RUNTIME: com.apple.CoreSimulator.SimRuntime.${{ inputs.ios27 && 'iOS-27-2' || 'iOS-26-5' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -93,7 +101,7 @@ jobs:
         run: |
           set -euo pipefail
           defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
-          udid=$(xcrun simctl create Smoke "iPhone 17 Pro" com.apple.CoreSimulator.SimRuntime.iOS-26-5)
+          udid=$(xcrun simctl create Smoke "$SMOKE_DEVICE" "$SMOKE_RUNTIME")
           destination="id=$udid"
           echo "SMOKE_UDID=$udid" >> "$GITHUB_ENV"
           xcrun simctl boot "$udid"
