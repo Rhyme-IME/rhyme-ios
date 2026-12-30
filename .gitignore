@@ -11,3 +11,4 @@ Frameworks/*.xcframework
 *.ipa
 *.gram
 *.userdb/
+Resources/SharedSupport/
