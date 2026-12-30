@@ -19,7 +19,7 @@ final class SmokeTests: XCTestCase {
         element(app, "拼音 9 键").tap()
         type(["MNO", "GHI", "GHI", "ABC", "MNO"], in: app, name: "rime9")
 
-        XCTAssertLessThan(globe.minY - space.maxY, 40, "键盘下方有多余空白：空格 \(space)，地球键 \(globe)")
+        XCTAssertLessThan(globe.minY - space.maxY, 15, "键盘下方有多余空白：空格 \(space)，地球键 \(globe)")
     }
 
     /// 切到 Rime，输入 ni hao，选择候选并确认上屏。

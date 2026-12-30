@@ -17,7 +17,8 @@ struct KeyboardMetrics {
     /// 取自 iOS 27.2 原生拼音 26 键（iPhone 18 Pro，宽 402pt）的采集结果。
     static let portrait = KeyboardMetrics(
         candidateHeight: 45, rowHeight: 43, columnGap: 6, rowGap: 11,
-        insets: UIEdgeInsets(top: 8, left: 20.0 / 3, bottom: 13, right: 20.0 / 3),
+        // 系统把扩展的底边放在比原生键盘高 17pt 的位置，底部留 3pt 时按键才与原生对齐。
+        insets: UIEdgeInsets(top: 8, left: 20.0 / 3, bottom: 3, right: 20.0 / 3),
         bottomColumns: [1.25, 1.25, 5, 2.5]
     )
     /// 取自同一设备的横屏采集结果，键盘内容宽 724pt。
