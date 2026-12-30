@@ -122,7 +122,9 @@ final class MultistatusParser: NSObject, XMLParserDelegate {
             guard let url = URL(string: entry.href, relativeTo: base) else { return nil }
             let components = url.absoluteURL.pathComponents
             guard components.count == own.count + 1, let name = components.last else { return nil }
-            let version = entry.etag.isEmpty ? "\(entry.modified)|\(entry.length)" : entry.etag
+            // Apache 对刚写入的文件先返回弱 ETag（W/ 前缀），约 1 秒后变成强 ETag，按同一版本处理。
+            let etag = entry.etag.hasPrefix("W/") ? String(entry.etag.dropFirst(2)) : entry.etag
+            let version = etag.isEmpty ? "\(entry.modified)|\(entry.length)" : etag
             return WebDAVItem(name: name, isDirectory: entry.isDirectory, version: version)
         }
     }

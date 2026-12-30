@@ -134,6 +134,18 @@ struct OfflineTests {
         #expect(items[1].version == "Mon|5")
     }
 
+    /// Apache 在文件写入后约 1 秒内返回弱 ETag，之后变成强 ETag，内容没有变化。
+    @Test func 弱ETag转为强ETag不算变化() throws {
+        let versions = try [#"W/"b-1""#, #""b-1""#].map { etag in
+            let xml = """
+            <?xml version="1.0"?><D:multistatus xmlns:D="DAV:"><D:response><D:href>/sync/a.userdb.txt</D:href>\
+            <D:propstat><D:prop><D:getetag>\(etag)</D:getetag></D:prop></D:propstat></D:response></D:multistatus>
+            """
+            return try MultistatusParser.parse(Data(xml.utf8), base: URL(string: "https://a.com/sync/")!)[0].version
+        }
+        #expect(versions[0] == versions[1])
+    }
+
     @Test func 网页响应不会被当成空目录() {
         #expect(throws: WebDAVError.invalidResponse) {
             try MultistatusParser.parse(Data("<html></html>".utf8), base: URL(string: "https://a.com/")!)
