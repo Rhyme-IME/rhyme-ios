@@ -16,7 +16,7 @@ iOS 端 Rime 输入法，内置[万象拼音](https://github.com/amzxyz/rime_wan
 
 1. 在 [Actions](../../actions/workflows/build.yml) 中打开最近一次成功的“构建 IPA”，下载 `Rime-ipa`。
 2. 用 AltStore、SideStore 或 Sideloadly 签名安装。签名时需要保留 App Group 权限，否则键盘读不到同步的词库，App 首页会显示提示。
-3. 在系统设置的“键盘”中添加 Rime，并打开“允许完全访问”。
+3. 打开系统设置，进入“通用 → 键盘 → 键盘 → 添加新键盘”，选择 Rime；添加后点按 Rime，打开“允许完全访问”。
 
 免费 Apple ID 的签名有效期为 7 天，到期前需要续签。
 

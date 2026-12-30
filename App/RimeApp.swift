@@ -57,7 +57,7 @@ struct SettingsView: View {
             } header: {
                 Text("启用键盘")
             } footer: {
-                Text("在“键盘”中打开 Rime，并打开“允许完全访问”。未打开时，键盘无法保存词频。")
+                Text("路径：设置 → 通用 → 键盘 → 键盘 → 添加新键盘 → Rime。添加后点按 Rime，打开“允许完全访问”。未打开时，键盘读不到同步的词库。")
             }
 
             Section("键盘布局") {

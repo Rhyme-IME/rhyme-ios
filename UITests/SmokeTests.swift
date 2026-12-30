@@ -34,21 +34,30 @@ final class SmokeTests: XCTestCase {
         app.descendants(matching: .any)[name].firstMatch
     }
 
+    /// “打开系统设置”可能停在设置首页，所以从首页沿 App 里写明的路径走。
     private func enableKeyboard(from app: XCUIApplication) throws {
-        let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
         app.buttons["打开系统设置"].tap()
+        let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
         XCTAssertTrue(settings.wait(for: .runningForeground, timeout: 20), "没有打开系统设置")
+        // 重新启动以保证从首页开始。
+        settings.terminate()
+        settings.launch()
 
-        let keyboards = settings.descendants(matching: .any).matching(
-            NSPredicate(format: "label IN %@", ["键盘", "Keyboards"])
-        ).firstMatch
-        let found = keyboards.waitForExistence(timeout: 15)
-        record(settings, "settings-app")
-        XCTAssertTrue(found, "App 的设置页中没有“键盘”")
-        keyboards.tap()
+        try tapRow(["通用", "General"], in: settings, step: "1-root")
+        try tapRow(["键盘", "Keyboard"], in: settings, step: "2-general")
+        try tapRow(["键盘", "Keyboards"], in: settings, step: "3-keyboard")
+        try tapRow(["添加新键盘", "Add New Keyboard"], in: settings, step: "4-keyboards")
+        try tapRow(["Rime"], in: settings, step: "5-add")
+        try tapRow(["Rime"], in: settings, step: "6-added")
 
-        try turnOn(["Rime"], in: settings)
-        try turnOn(["允许完全访问", "Allow Full Access"], in: settings)
+        let toggle = settings.switches.firstMatch
+        let found = toggle.waitForExistence(timeout: 10)
+        record(settings, "settings-7-access")
+        XCTAssertTrue(found, "找不到“允许完全访问”开关")
+        if toggle.value as? String != "1" {
+            // 元素范围可能是整行，点右侧才会切换。
+            toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        }
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         for host in [settings, springboard] {
             let allow = host.alerts.buttons.matching(NSPredicate(format: "label IN %@", ["允许", "Allow"])).firstMatch
@@ -57,17 +66,35 @@ final class SmokeTests: XCTestCase {
                 break
             }
         }
-        record(settings, "settings-keyboard")
+        settle()
+        record(settings, "settings-8-done")
+        XCTAssertEqual(toggle.value as? String, "1", "“允许完全访问”没有打开")
     }
 
-    private func turnOn(_ names: [String], in settings: XCUIApplication) throws {
-        let toggle = settings.switches.matching(NSPredicate(format: "label IN %@", names)).firstMatch
-        let found = toggle.waitForExistence(timeout: 10)
-        if !found { record(settings, "settings-missing") }
-        XCTAssertTrue(found, "找不到开关：\(names[0])")
-        guard toggle.value as? String != "1" else { return }
-        // 元素范围是整行，点中间不会切换，要点右侧的开关。
-        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+    /// 行的文字可能在单元格上，也可能在其中的子元素上；后面还可能跟着数量或省略号。
+    private func tapRow(_ names: [String], in settings: XCUIApplication, step: String) throws {
+        settle()
+        let label = NSCompoundPredicate(orPredicateWithSubpredicates: names.map {
+            NSPredicate(format: "label BEGINSWITH %@", $0)
+        })
+        for attempt in 0..<6 {
+            for query in [settings.cells.matching(label), settings.cells.containing(label)] {
+                let row = query.firstMatch
+                if row.exists, row.isHittable {
+                    record(settings, "settings-\(step)")
+                    row.tap()
+                    return
+                }
+            }
+            // 首次先等待页面加载，之后再滚动查找。
+            if attempt == 0 { settle() } else { settings.swipeUp(velocity: .slow) }
+        }
+        record(settings, "settings-\(step)-missing")
+        XCTFail("设置中找不到：\(names[0])（\(step)）")
+    }
+
+    private func settle() {
+        RunLoop.current.run(until: Date().addingTimeInterval(2))
     }
 
     private func switchToRime(_ app: XCUIApplication) throws {
