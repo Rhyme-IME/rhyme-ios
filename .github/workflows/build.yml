@@ -95,6 +95,7 @@ jobs:
           defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
           udid=$(xcrun simctl create Smoke "iPhone 17 Pro" com.apple.CoreSimulator.SimRuntime.iOS-26-5)
           destination="id=$udid"
+          echo "SMOKE_UDID=$udid" >> "$GITHUB_ENV"
           xcrun simctl boot "$udid"
           xcrun simctl bootstatus "$udid" -b > /dev/null
           xcrun simctl spawn "$udid" defaults write -g AppleLanguages -array zh-Hans-CN
@@ -130,6 +131,7 @@ jobs:
         if: always()
         run: |
           mkdir -p "$RUNNER_TEMP/smoke"
+          xcrun simctl spawn "$SMOKE_UDID" log show --last 15m --predicate 'subsystem == "dev.sor85.rime"' > "$RUNNER_TEMP/smoke/keyboard.log" || true
           if [ -d "$RUNNER_TEMP/smoke.xcresult" ]; then
             xcrun xcresulttool export attachments --path "$RUNNER_TEMP/smoke.xcresult" --output-path "$RUNNER_TEMP/smoke/test"
           fi

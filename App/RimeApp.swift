@@ -54,6 +54,7 @@ struct SettingsView: View {
                     if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
                 }
                 TextField("试输入", text: $trial, axis: .vertical)
+                    .accessibilityIdentifier("trial")
             } header: {
                 Text("启用键盘")
             } footer: {

@@ -9,25 +9,37 @@ final class SmokeTests: XCTestCase {
         app.launch()
         try enableKeyboard(from: app)
         app.activate()
-        let field = app.descendants(matching: .any).matching(
-            NSPredicate(format: "placeholderValue == %@ OR label == %@", "试输入", "试输入")
-        ).firstMatch
+        type(["n", "i", "h", "a", "o"], in: app, name: "rime")
+        // 功能都验证完再检查高度，避免外观问题挡住后面的步骤。
+        let space = element(app, "空格").frame
+        let globe = app.buttons.matching(NSPredicate(format: "label IN %@", ["Next keyboard", "下一个键盘"])).firstMatch.frame
+
+        app.terminate()
+        app.launch()
+        element(app, "拼音 9 键").tap()
+        type(["MNO", "GHI", "GHI", "ABC", "MNO"], in: app, name: "rime9")
+
+        XCTAssertLessThan(globe.minY - space.maxY, 40, "键盘下方有多余空白：空格 \(space)，地球键 \(globe)")
+    }
+
+    /// 切到 Rime，输入 ni hao，选择候选并确认上屏。
+    private func type(_ keys: [String], in app: XCUIApplication, name: String) {
+        let field = element(app, "trial")
         XCTAssertTrue(field.waitForExistence(timeout: 20), "找不到输入框")
         field.tap()
-
-        try switchToRime(app)
-        record(app, "rime-idle")
-        for name in ["n", "i", "h", "a", "o"] { element(app, name).tap() }
+        switchToRime(app)
+        record(app, "\(name)-idle")
+        for key in keys { element(app, key).tap() }
         let candidate = element(app, "你好")
         let appeared = candidate.waitForExistence(timeout: 15)
-        record(app, "rime-composing")
-        XCTAssertTrue(appeared, "没有出现候选“你好”")
+        record(app, "\(name)-composing")
+        XCTAssertTrue(appeared, "\(name) 没有出现候选“你好”")
         candidate.tap()
 
         let committed = expectation(for: NSPredicate(format: "value == %@", "你好"), evaluatedWith: field)
         let result = XCTWaiter.wait(for: [committed], timeout: 10)
-        record(app, "rime-committed")
-        XCTAssertEqual(result, .completed, "输入框内容：\(String(describing: field.value))")
+        record(app, "\(name)-committed")
+        XCTAssertEqual(result, .completed, "\(name) 输入框内容：\(String(describing: field.value))")
     }
 
     private func element(_ app: XCUIApplication, _ name: String) -> XCUIElement {
@@ -97,7 +109,7 @@ final class SmokeTests: XCTestCase {
         RunLoop.current.run(until: Date().addingTimeInterval(2))
     }
 
-    private func switchToRime(_ app: XCUIApplication) throws {
+    private func switchToRime(_ app: XCUIApplication) {
         let intro = app.buttons.matching(NSPredicate(format: "label IN %@", ["Continue", "继续"])).firstMatch
         let globe = app.buttons.matching(
             NSPredicate(format: "label IN %@", ["Next keyboard", "下一个键盘"])

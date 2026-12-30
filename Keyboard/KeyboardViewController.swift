@@ -1,3 +1,4 @@
+import OSLog
 import UIKit
 
 final class KeyboardViewController: UIInputViewController {
@@ -44,6 +45,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        updateHeight()
         startSession()
     }
 
@@ -54,6 +56,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        updateHeight()
         let metrics = metrics
         // 横屏时原生键盘不占满屏幕，左右在安全区之外再各留 13pt。
         let side = metrics.isLandscape && view.safeAreaInsets.left > 0 ? view.safeAreaInsets.left + 13 : 0
@@ -65,22 +68,34 @@ final class KeyboardViewController: UIInputViewController {
         reloadKeys()
     }
 
-    override func updateViewConstraints() {
-        super.updateViewConstraints()
+    /// 视图内部不使用自动布局，updateViewConstraints 不一定会被调用，所以主动设置高度。
+    private func updateHeight() {
         if let height {
-            height.constant = metrics.totalHeight
-        } else {
-            let constraint = view.heightAnchor.constraint(equalToConstant: metrics.totalHeight)
-            // 系统会临时加自己的高度约束，优先级低一级可避免冲突。
-            constraint.priority = UILayoutPriority(999)
-            constraint.isActive = true
-            height = constraint
+            if height.constant != metrics.totalHeight { height.constant = metrics.totalHeight }
+            return
         }
+        // 不打开时系统会忽略高度约束，沿用自己分配的高度。
+        inputView?.allowsSelfSizing = true
+        let constraint = view.heightAnchor.constraint(equalToConstant: metrics.totalHeight)
+        // 系统会临时加自己的高度约束，优先级低一级可避免冲突。
+        constraint.priority = UILayoutPriority(999)
+        constraint.isActive = true
+        height = constraint
     }
+
+    #if DEBUG
+    /// 键盘高度由系统和扩展共同决定，出错时只能从日志里看到是哪条约束生效。
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        let constraints = view.constraintsAffectingLayout(for: .vertical).map(\.description).joined(separator: "\n")
+        Logger(subsystem: "dev.sor85.rime", category: "layout")
+            .notice("frame \(self.view.frame.debugDescription, privacy: .public)\n\(constraints, privacy: .public)")
+    }
+    #endif
 
     override func viewWillTransition(to size: CGSize, with coordinator: any UIViewControllerTransitionCoordinator) {
         super.viewWillTransition(to: size, with: coordinator)
-        coordinator.animate { _ in self.view.setNeedsUpdateConstraints() }
+        coordinator.animate { _ in self.updateHeight() }
     }
 
     /// 输入框变化后，回车键的文字和颜色可能不同。
