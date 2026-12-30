@@ -91,8 +91,23 @@ targets:
       path: Keyboard/Keyboard.entitlements
       properties:
         com.apple.security.application-groups: [group.dev.sor85.rime]
+  RimeUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: Rime
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: "YES"
+        TEST_TARGET_NAME: Rime
+        # 测试包不使用 librime，不能继承工程级的 force_load。
+        OTHER_LDFLAGS: ""
 schemes:
   Rime:
     build:
       targets:
         Rime: all
+        RimeUITests: [test]
+    test:
+      targets: [RimeUITests]
