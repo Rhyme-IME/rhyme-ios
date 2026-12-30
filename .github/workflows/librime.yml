@@ -13,10 +13,11 @@ permissions:
 
 jobs:
   build:
-    runs-on: xcode-27
+    # 只编译静态库，不依赖 iOS 27 SDK，用机器更充足的 macos-26。
+    runs-on: macos-26
     timeout-minutes: 60
     env:
-      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     steps:
       - uses: actions/checkout@v4
 
@@ -24,7 +25,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: Frameworks/Rime.xcframework
-          key: librime-xcode27.2-${{ hashFiles('scripts/build-librime.sh') }}
+          key: librime-xcode26.6-${{ hashFiles('scripts/build-librime.sh') }}
 
       - name: 编译真机和模拟器静态库
         if: steps.cache.outputs.cache-hit != 'true'

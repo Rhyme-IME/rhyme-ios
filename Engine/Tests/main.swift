@@ -69,6 +69,19 @@ func test() throws {
         check("不存在的方案应报错", !pc.isOpen)
     }
 
+    // 组字串会直接显示在输入框里，不能混入万象的提示文字。
+    // 九键方案默认打开提示，切回 26 键后仍会保留，所以两种方案都要在重开后检查。
+    pc.close()
+    let hint = try device("hint")
+    try hint.open(schema: "wanxiang_t9")
+    hint.close()
+    for (schema, keys) in [("wanxiang", "nihao"), ("wanxiang_t9", "64426")] {
+        try hint.open(schema: schema)
+        let first = type(hint, keys).first
+        check("\(schema) 组字串不含提示", first == "你好" && hint.state.preedit == "ni hao", hint.state.preedit)
+    }
+    hint.close()
+
     let phone = try device("phone")
     try phone.open(schema: "wanxiang")
     check("新设备没有个人词频", type(phone, "nihao").first == "你好")

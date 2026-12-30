@@ -76,6 +76,8 @@ final class RimeEngine {
             close()
             throw Failure.schemaUnavailable(schema)
         }
+        // 万象会把表情、翻译等提示拼进组字串，而组字串要原样显示在输入框里。
+        setOption("super_tips", false)
     }
 
     private func isDeployed(_ schema: String) -> Bool {
