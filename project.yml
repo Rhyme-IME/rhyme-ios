@@ -111,3 +111,5 @@ schemes:
         RimeUITests: [test]
     test:
       targets: [RimeUITests]
+      # 不附加调试器，避免启动 App 时等待 Xcode 超时。
+      debugEnabled: false

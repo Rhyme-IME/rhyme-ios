@@ -96,16 +96,32 @@ jobs:
           udid=$(xcrun simctl create Smoke "iPhone 17 Pro" com.apple.CoreSimulator.SimRuntime.iOS-26-5)
           destination="id=$udid"
           xcrun simctl boot "$udid"
-          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl bootstatus "$udid" -b > /dev/null
+          xcrun simctl spawn "$udid" defaults write -g AppleLanguages -array zh-Hans-CN
+          # 语言要重启才生效。放在编译之前，让系统在编译期间完成首次启动的后台工作。
+          xcrun simctl shutdown "$udid"
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b > /dev/null
           # 模拟器版本需要临时签名，权限声明才会生效。
           xcodebuild build-for-testing -project Rime.xcodeproj -scheme Rime -destination "$destination" \
             -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- | tail -40
           xcrun simctl install "$udid" DerivedData/Build/Products/Debug-iphonesimulator/Rime.app
-          xcrun simctl spawn "$udid" defaults write -g AppleLanguages -array zh-Hans-CN
-          # 直接把第三方键盘写进 AppleKeyboards 不会生效，由测试在系统设置中启用。
-          xcrun simctl shutdown "$udid"
-          xcrun simctl boot "$udid"
-          xcrun simctl bootstatus "$udid" -b
+          # 先脱离 Xcode 启动一次，用来区分模拟器没有就绪和 App 自身打不开。
+          mkdir -p "$RUNNER_TEMP/smoke"
+          launched=0
+          for attempt in 1 2 3; do
+            if perl -e 'alarm 120; exec @ARGV' xcrun simctl launch "$udid" dev.sor85.rime; then
+              launched=1
+              break
+            fi
+            echo "第 $attempt 次启动 App 失败"
+            sleep 20
+          done
+          sleep 10
+          xcrun simctl io "$udid" screenshot "$RUNNER_TEMP/smoke/launch.png" || true
+          [ $launched = 1 ] || { echo "::error::App 无法在模拟器中启动"; exit 1; }
+          xcrun simctl terminate "$udid" dev.sor85.rime || true
+          # 第三方键盘由测试在系统设置中启用，直接写 AppleKeyboards 不会生效。
           xcodebuild test-without-building -project Rime.xcodeproj -scheme Rime -destination "$destination" \
             -derivedDataPath DerivedData -parallel-testing-enabled NO \
             -resultBundlePath "$RUNNER_TEMP/smoke.xcresult" | tail -80
@@ -113,8 +129,9 @@ jobs:
       - name: 导出冒烟测试截图
         if: always()
         run: |
+          mkdir -p "$RUNNER_TEMP/smoke"
           if [ -d "$RUNNER_TEMP/smoke.xcresult" ]; then
-            xcrun xcresulttool export attachments --path "$RUNNER_TEMP/smoke.xcresult" --output-path "$RUNNER_TEMP/smoke"
+            xcrun xcresulttool export attachments --path "$RUNNER_TEMP/smoke.xcresult" --output-path "$RUNNER_TEMP/smoke/test"
           fi
           find ~/Library/Logs/DiagnosticReports -name '*.ips' -exec cp {} "$RUNNER_TEMP/smoke/" \; 2>/dev/null || true
 
