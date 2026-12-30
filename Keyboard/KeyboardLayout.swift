@@ -7,19 +7,24 @@ struct KeyboardMetrics {
     var columnGap: CGFloat
     var rowGap: CGFloat
     var insets: UIEdgeInsets
+    /// 底行四个按键各占的列数：换页、语言、空格、回车。
+    var bottomColumns: [CGFloat]
 
+    var isLandscape: Bool { rowHeight < 40 }
     var totalHeight: CGFloat { candidateHeight + keysHeight }
     var keysHeight: CGFloat { insets.top + rowHeight * 4 + rowGap * 3 + insets.bottom }
 
     /// 取自 iOS 27.2 原生拼音 26 键（iPhone 18 Pro，宽 402pt）的采集结果。
     static let portrait = KeyboardMetrics(
         candidateHeight: 45, rowHeight: 43, columnGap: 6, rowGap: 11,
-        insets: UIEdgeInsets(top: 8, left: 20.0 / 3, bottom: 13, right: 20.0 / 3)
+        insets: UIEdgeInsets(top: 8, left: 20.0 / 3, bottom: 13, right: 20.0 / 3),
+        bottomColumns: [1.25, 1.25, 5, 2.5]
     )
-    /// 待校准：横屏还没有采集，目前是估计值。
+    /// 取自同一设备的横屏采集结果，键盘内容宽 724pt。
     static let landscape = KeyboardMetrics(
-        candidateHeight: 38, rowHeight: 32, columnGap: 6, rowGap: 7,
-        insets: UIEdgeInsets(top: 4, left: 6, bottom: 3, right: 6)
+        candidateHeight: 44, rowHeight: 32, columnGap: 6, rowGap: 8,
+        insets: UIEdgeInsets(top: 6, left: 4, bottom: 19, right: 4),
+        bottomColumns: [1, 1, 6, 2]
     )
 }
 
@@ -107,9 +112,8 @@ struct KeyboardLayout {
     private func bottomRow(pageKey: Key) -> [PlacedKey] {
         var x = metrics.insets.left
         var result: [PlacedKey] = []
-        for (key, keyWidth) in [
-            (pageKey, span(1.25)), (language, span(1.25)), (space, span(5)), (returnKey, span(2.5)),
-        ] {
+        for (key, columns) in zip([pageKey, language, space, returnKey], metrics.bottomColumns) {
+            let keyWidth = span(columns)
             result.append(place(key, x: x, width: keyWidth, row: 3))
             x += keyWidth + metrics.columnGap
         }

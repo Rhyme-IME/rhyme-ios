@@ -39,6 +39,12 @@ struct Key: Equatable {
     var badge: String?
     /// 使用较小的字号。
     var isCompact = false
+
+    /// 按下时弹出放大气泡的按键。9 键的键面是字母组，与实际输入不同，不弹气泡。
+    var calloutText: String? {
+        guard case .character(let character) = action, face == .text(character) else { return nil }
+        return character
+    }
 }
 
 /// 已经确定位置的按键。布局由外部计算，视图只负责显示和触控。
@@ -93,11 +99,16 @@ struct KeyStyle {
     var badgeForeground: UIColor
     var prominentForeground: UIColor
     var background: UIColor
-    var pressedBackground: UIColor
+    var pressedInputBackground: UIColor
+    var pressedFunctionBackground: UIColor
+    /// 长按空格移动光标时，全部按键变为空白并使用这个颜色。
+    var cursorBackground: UIColor
+    var calloutBackground: UIColor
     var prominentBackground: UIColor
 
     func background(_ key: Key, pressed: Bool) -> UIColor {
-        if pressed { return pressedBackground }
+        if pressed, case .character = key.action { return pressedInputBackground }
+        if pressed { return pressedFunctionBackground }
         return key.role == .prominent ? prominentBackground : background
     }
 

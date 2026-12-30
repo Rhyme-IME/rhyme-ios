@@ -10,7 +10,8 @@ final class CandidateBar: UIView, UICollectionViewDataSource, UICollectionViewDe
         var separator: UIColor
         /// 候选文字左右各留的空白。
         var padding: CGFloat
-        var rowHeight: CGFloat
+        /// 展开后每行之间的横线。
+        var gridLine: UIColor
         /// 右侧展开按钮的宽度。
         var buttonWidth: CGFloat
     }
@@ -18,12 +19,14 @@ final class CandidateBar: UIView, UICollectionViewDataSource, UICollectionViewDe
     var isExpanded = false {
         didSet {
             guard isExpanded != oldValue else { return }
-            layout.scrollDirection = isExpanded ? .vertical : .horizontal
+            collection.setCollectionViewLayout(isExpanded ? grid : row, animated: false)
             collection.setContentOffset(.zero, animated: false)
             updateButton()
             setNeedsLayout()
         }
     }
+    /// 单行高度，横屏比竖屏矮。
+    var rowHeight: CGFloat = 45 { didSet { if rowHeight != oldValue { setNeedsLayout() } } }
     var onToggle: () -> Void = {}
 
     var onSelect: (Int) -> Void = { _ in }
@@ -31,7 +34,8 @@ final class CandidateBar: UIView, UICollectionViewDataSource, UICollectionViewDe
     var onNeedMore: (Int) -> Void = { _ in }
 
     private let style: Style
-    private let layout = UICollectionViewFlowLayout()
+    private let row = UICollectionViewFlowLayout()
+    private let grid = CandidateGridLayout()
     private let collection: UICollectionView
     private let button = UIButton(type: .system)
     private let separator = UIView()
@@ -41,11 +45,16 @@ final class CandidateBar: UIView, UICollectionViewDataSource, UICollectionViewDe
 
     init(style: Style) {
         self.style = style
-        layout.scrollDirection = .horizontal
-        layout.minimumLineSpacing = 0
-        layout.minimumInteritemSpacing = 0
-        collection = UICollectionView(frame: .zero, collectionViewLayout: layout)
+        row.scrollDirection = .horizontal
+        row.minimumLineSpacing = 0
+        row.minimumInteritemSpacing = 0
+        collection = UICollectionView(frame: .zero, collectionViewLayout: row)
         super.init(frame: .zero)
+        grid.lineColor = style.gridLine
+        grid.widthForItem = { [weak self] index in
+            guard let self else { return 0 }
+            return width(of: items[index].text)
+        }
         collection.backgroundColor = .clear
         collection.showsHorizontalScrollIndicator = false
         collection.dataSource = self
@@ -64,16 +73,20 @@ final class CandidateBar: UIView, UICollectionViewDataSource, UICollectionViewDe
     override func layoutSubviews() {
         super.layoutSubviews()
         let width = bounds.width - style.buttonWidth
-        button.frame = CGRect(x: width, y: 4, width: style.buttonWidth, height: style.rowHeight)
-        separator.frame = CGRect(x: width - 1.33, y: 10.33, width: 1, height: 34.33)
+        button.frame = CGRect(x: width, y: contentOffset, width: style.buttonWidth, height: rowHeight)
+        separator.frame = CGRect(x: width - 1.33, y: 6.33 + contentOffset, width: 1, height: 34.33)
         let frame = CGRect(x: 1, y: 0, width: width - 1, height: bounds.height)
-        guard collection.frame != frame else { return }
+        guard collection.frame != frame || grid.rowHeight != rowHeight else { return }
         collection.frame = frame
-        layout.invalidateLayout()
+        grid.rowHeight = rowHeight
+        collection.collectionViewLayout.invalidateLayout()
     }
 
+    /// 原生竖屏的文字、高亮和按钮都比单元格中心低 4pt，横屏低 1pt。
+    private var contentOffset: CGFloat { rowHeight < 45 ? 1 : 4 }
+
     private func updateButton() {
-        let symbol = UIImage.SymbolConfiguration(pointSize: 18)
+        let symbol = UIImage.SymbolConfiguration(pointSize: 15)
         button.setImage(UIImage(systemName: isExpanded ? "chevron.up" : "chevron.down", withConfiguration: symbol), for: .normal)
         button.accessibilityLabel = isExpanded ? "收起候选" : "更多候选"
         button.isHidden = items.isEmpty
@@ -102,14 +115,16 @@ final class CandidateBar: UIView, UICollectionViewDataSource, UICollectionViewDe
     func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
         let cell = collectionView.dequeueReusableCell(withReuseIdentifier: "candidate", for: indexPath) as! Cell
         // 首个候选就是按空格会上屏的那个，需要标出来。
-        cell.show(items[indexPath.item].text, style: style, isFirst: indexPath.item == 0)
+        cell.show(items[indexPath.item].text, style: style, offset: contentOffset, isFirst: indexPath.item == 0)
         return cell
     }
 
     func collectionView(_ collectionView: UICollectionView, layout: UICollectionViewLayout, sizeForItemAt indexPath: IndexPath) -> CGSize {
-        let text = items[indexPath.item].text as NSString
-        let width = text.size(withAttributes: [.font: style.font]).width.rounded(.up) + style.padding * 2
-        return CGSize(width: min(width, collectionView.bounds.width), height: style.rowHeight)
+        CGSize(width: min(width(of: items[indexPath.item].text), collectionView.bounds.width), height: rowHeight)
+    }
+
+    private func width(of text: String) -> CGFloat {
+        (text as NSString).size(withAttributes: [.font: style.font]).width.rounded(.up) + style.padding * 2
     }
 
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
@@ -125,6 +140,7 @@ final class CandidateBar: UIView, UICollectionViewDataSource, UICollectionViewDe
     private final class Cell: UICollectionViewCell {
         private let label = UILabel()
         private let background = UIView()
+        private var offset: CGFloat = 0
 
         override init(frame: CGRect) {
             super.init(frame: frame)
@@ -141,18 +157,110 @@ final class CandidateBar: UIView, UICollectionViewDataSource, UICollectionViewDe
 
         override func layoutSubviews() {
             super.layoutSubviews()
-            // 原生的文字和高亮都比单元格中心低 4pt。
-            label.frame = contentView.bounds.offsetBy(dx: 0, dy: 4)
-            background.frame = CGRect(x: 6, y: 8, width: contentView.bounds.width - 12, height: contentView.bounds.height - 8)
+            label.frame = contentView.bounds.offsetBy(dx: 0, dy: offset)
+            background.frame = CGRect(x: 6, y: 4 + offset, width: contentView.bounds.width - 12, height: contentView.bounds.height - 8)
         }
 
-        func show(_ text: String, style: Style, isFirst: Bool) {
+        func show(_ text: String, style: Style, offset: CGFloat, isFirst: Bool) {
+            self.offset = offset
+            setNeedsLayout()
             label.text = text
             label.font = style.font
             label.textColor = style.foreground
             background.backgroundColor = isFirst ? style.highlight : .clear
             background.layer.cornerRadius = style.cornerRadius
             accessibilityLabel = text
+        }
+    }
+}
+
+/// 展开后的候选网格：每行等分为若干列，较长的候选占多列，行间有横线。
+private final class CandidateGridLayout: UICollectionViewLayout {
+    var rowHeight: CGFloat = 45
+    var lineColor = UIColor.clear
+    var widthForItem: (Int) -> CGFloat = { _ in 0 }
+
+    private static let line = "line"
+    private var items: [UICollectionViewLayoutAttributes] = []
+    private var lines: [UICollectionViewLayoutAttributes] = []
+    private var rows = 0
+
+    override init() {
+        super.init()
+        register(LineView.self, forDecorationViewOfKind: Self.line)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func prepare() {
+        super.prepare()
+        guard let collectionView, collectionView.bounds.width > 0 else { return }
+        let width = collectionView.bounds.width
+        // 竖屏原生为 6 列，横屏按相同的列宽增加列数。
+        let columns = max(1, Int(width / 59))
+        let columnWidth = width / CGFloat(columns)
+        var row = 0, column = 0
+        items = (0..<collectionView.numberOfItems(inSection: 0)).map { index in
+            let span = min(columns, max(1, Int((widthForItem(index) / columnWidth).rounded(.up))))
+            if column + span > columns {
+                row += 1
+                column = 0
+            }
+            let item = UICollectionViewLayoutAttributes(forCellWith: IndexPath(item: index, section: 0))
+            item.frame = CGRect(x: CGFloat(column) * columnWidth, y: CGFloat(row) * rowHeight, width: CGFloat(span) * columnWidth, height: rowHeight)
+            column += span
+            return item
+        }
+        rows = items.isEmpty ? 0 : row + 1
+        lines = (1..<max(rows, 1)).map { row in
+            let line = LineAttributes(forDecorationViewOfKind: Self.line, with: IndexPath(item: row, section: 0))
+            // 位置取自原生截图：比单元格边界低 3.67pt，右端在展开按钮前 44pt 处结束。
+            line.frame = CGRect(x: 0, y: CGFloat(row) * rowHeight + 3.67, width: width - 44, height: 1.0 / 3)
+            line.color = lineColor
+            line.zIndex = -1
+            return line
+        }
+    }
+
+    override var collectionViewContentSize: CGSize {
+        CGSize(width: collectionView?.bounds.width ?? 0, height: CGFloat(rows) * rowHeight)
+    }
+
+    override func layoutAttributesForElements(in rect: CGRect) -> [UICollectionViewLayoutAttributes]? {
+        (items + lines).filter { $0.frame.intersects(rect) }
+    }
+
+    override func layoutAttributesForItem(at indexPath: IndexPath) -> UICollectionViewLayoutAttributes? {
+        items.indices.contains(indexPath.item) ? items[indexPath.item] : nil
+    }
+
+    override func layoutAttributesForDecorationView(ofKind kind: String, at indexPath: IndexPath) -> UICollectionViewLayoutAttributes? {
+        lines.first { $0.indexPath == indexPath }
+    }
+
+    override func shouldInvalidateLayout(forBoundsChange newBounds: CGRect) -> Bool {
+        newBounds.width != collectionView?.bounds.width
+    }
+
+    private final class LineAttributes: UICollectionViewLayoutAttributes {
+        var color = UIColor.clear
+
+        override func copy(with zone: NSZone? = nil) -> Any {
+            let copy = super.copy(with: zone) as! LineAttributes
+            copy.color = color
+            return copy
+        }
+
+        override func isEqual(_ object: Any?) -> Bool {
+            super.isEqual(object) && (object as? LineAttributes)?.color == color
+        }
+    }
+
+    private final class LineView: UICollectionReusableView {
+        override func apply(_ attributes: UICollectionViewLayoutAttributes) {
+            super.apply(attributes)
+            backgroundColor = (attributes as? LineAttributes)?.color
         }
     }
 }

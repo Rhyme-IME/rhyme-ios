@@ -25,6 +25,7 @@ final class KeyboardViewController: UIInputViewController {
 
         keysView.onAction = { [weak self] in self?.perform($0) }
         keysView.onMoveCursor = { [weak self] in self?.textDocumentProxy.adjustTextPosition(byCharacterOffset: $0) }
+        keysView.onCursorModeChange = { [weak self] in self?.candidateBar.isHidden = $0 }
         keysView.onPress = { _ in UIDevice.current.playInputClick() }
         candidateBar.onSelect = { [weak self] in self?.session?.select($0) }
         candidateBar.onToggle = { [weak self] in
@@ -54,9 +55,13 @@ final class KeyboardViewController: UIInputViewController {
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         let metrics = metrics
-        candidateBar.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: candidateBar.isExpanded ? metrics.totalHeight : metrics.candidateHeight)
+        // 横屏时原生键盘不占满屏幕，左右在安全区之外再各留 13pt。
+        let side = metrics.isLandscape && view.safeAreaInsets.left > 0 ? view.safeAreaInsets.left + 13 : 0
+        let width = view.bounds.width - side * 2
+        candidateBar.rowHeight = metrics.candidateHeight
+        candidateBar.frame = CGRect(x: side, y: 0, width: width, height: candidateBar.isExpanded ? metrics.totalHeight : metrics.candidateHeight)
         message.frame = CGRect(x: 12, y: 0, width: view.bounds.width - 24, height: metrics.candidateHeight)
-        keysView.frame = CGRect(x: 0, y: metrics.candidateHeight, width: view.bounds.width, height: metrics.keysHeight)
+        keysView.frame = CGRect(x: side, y: metrics.candidateHeight, width: width, height: metrics.keysHeight)
         reloadKeys()
     }
 
@@ -144,6 +149,7 @@ final class KeyboardViewController: UIInputViewController {
             textDocumentProxy.setMarkedText(text, selectedRange: NSRange(location: text.utf16.count, length: 0))
             hasMarkedText = true
         }
+        keysView.canMoveCursor = !update.state.isComposing
         candidateBar.show(update.candidates)
         if update.candidates.isEmpty { setCandidatesExpanded(false) }
     }
@@ -195,10 +201,10 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func reloadKeys() {
-        guard view.bounds.width > 0 else { return }
+        guard keysView.bounds.width > 0 else { return }
         keysView.show(KeyboardLayout(
             layout: settings.layout, page: page, isEnglish: isEnglish, isShifted: isShifted,
-            returnKey: returnKey, metrics: metrics, width: view.bounds.width
+            returnKey: returnKey, metrics: metrics, width: keysView.bounds.width
         ).keys())
     }
 
@@ -225,37 +231,4 @@ final class KeyboardViewController: UIInputViewController {
 /// 让 playInputClick 生效，是否发声仍由系统的“键盘反馈”设置决定。
 extension UIInputView: @retroactive UIInputViewAudioFeedback {
     public var enableInputClicksWhenVisible: Bool { true }
-}
-
-// 浅色取自 iOS 27.2 原生键盘的像素。待校准：深色和按下状态还没有采集到，目前是估计值。
-private extension KeyStyle {
-    static var system: KeyStyle {
-        KeyStyle(
-            cornerRadius: 8.5,
-            symbolConfiguration: UIImage.SymbolConfiguration(pointSize: 19),
-            foreground: .label,
-            badgeForeground: .dynamic(light: UIColor(white: 0.8, alpha: 1), dark: UIColor(white: 1, alpha: 0.3)),
-            prominentForeground: .white,
-            background: .dynamic(light: .white, dark: UIColor(white: 1, alpha: 0.3)),
-            pressedBackground: .dynamic(light: UIColor(white: 0.68, alpha: 0.5), dark: UIColor(white: 1, alpha: 0.12)),
-            prominentBackground: .systemBlue
-        )
-    }
-}
-
-private extension CandidateBar.Style {
-    static var system: CandidateBar.Style {
-        CandidateBar.Style(
-            font: .systemFont(ofSize: 19.5), foreground: .label,
-            highlight: .dynamic(light: UIColor(white: 1, alpha: 0.75), dark: UIColor(white: 1, alpha: 0.2)),
-            cornerRadius: 9, separator: UIColor(white: 0.5, alpha: 0.35),
-            padding: 10, rowHeight: 45, buttonWidth: 45
-        )
-    }
-}
-
-private extension UIColor {
-    static func dynamic(light: UIColor, dark: UIColor) -> UIColor {
-        UIColor { $0.userInterfaceStyle == .dark ? dark : light }
-    }
 }

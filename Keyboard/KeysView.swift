@@ -20,18 +20,31 @@ final class KeysView: UIView {
     var onMoveCursor: (Int) -> Void = { _ in }
     /// 手指按下时触发，用于按键音和触感。
     var onPress: (KeyAction) -> Void = { _ in }
+    var onCursorModeChange: (Bool) -> Void = { _ in }
+    /// 组字期间移动光标会打断输入，由外部关闭。
+    var canMoveCursor = true
 
     private let style: KeyStyle
     private var keys: [PlacedKey] = []
     private var views: [KeyView] = []
     private var tracking: [UITouch: Tracking] = [:]
     private var timer: Timer?
-    private var cursor: (touch: UITouch, x: CGFloat)?
+    private var cursor: (touch: UITouch, x: CGFloat)? {
+        didSet {
+            guard (cursor == nil) != (oldValue == nil) else { return }
+            views.forEach { $0.isBlank = cursor != nil }
+            onCursorModeChange(cursor != nil)
+        }
+    }
+    private let callout: CalloutView
 
     init(style: KeyStyle) {
         self.style = style
+        callout = CalloutView(style: style)
         super.init(frame: .zero)
         isMultipleTouchEnabled = true
+        callout.isHidden = true
+        addSubview(callout)
     }
 
     @available(*, unavailable)
@@ -44,11 +57,14 @@ final class KeysView: UIView {
             cancelAll()
             views.forEach { $0.removeFromSuperview() }
             views = keys.map { _ in KeyView(style: style) }
-            views.forEach(addSubview)
+            views.forEach { insertSubview($0, belowSubview: callout) }
         }
         self.keys = keys
+        // 横屏的按键矮，原生的文字也按比例缩小。
+        let isShort = (keys.map(\.frame.height).min() ?? KeyStyle.referenceHeight) < 40
         for (view, placed) in zip(views, keys) {
             view.frame = placed.frame
+            view.scale = isShort ? 0.88 : 1
             view.key = placed.key
             view.onActivate = { [weak self] in self?.onAction(placed.key.action) }
         }
@@ -86,6 +102,7 @@ final class KeysView: UIView {
                   let index = nearestKey(to: point), index != state.index, isInput(index) else { continue }
             views[state.index].isPressed = false
             views[index].isPressed = true
+            showCallout(index)
             state.index = index
             tracking[touch] = state
         }
@@ -108,6 +125,7 @@ final class KeysView: UIView {
     private func press(_ touch: UITouch, _ index: Int) {
         let action = keys[index].key.action
         views[index].isPressed = true
+        showCallout(index)
         let firesOnPress = action == .backspace || action == .shift
         tracking[touch] = Tracking(index: index, fired: firesOnPress)
         onPress(action)
@@ -117,7 +135,7 @@ final class KeysView: UIView {
             schedule(after: Timing.repeatDelay) { [weak self] in self?.startRepeating(action) }
         case .space:
             schedule(after: Timing.cursorDelay) { [weak self] in
-                guard let self, tracking[touch] != nil else { return }
+                guard let self, canMoveCursor, tracking[touch] != nil else { return }
                 cursor = (touch, touch.location(in: self).x)
             }
         default:
@@ -138,6 +156,7 @@ final class KeysView: UIView {
     private func release(_ touch: UITouch) -> Tracking? {
         guard let state = tracking.removeValue(forKey: touch) else { return nil }
         views[state.index].isPressed = false
+        callout.isHidden = true
         if cursor?.touch == touch { cursor = nil }
         let action = keys[state.index].key.action
         if action == .backspace || action == .space { stopTimer() }
@@ -148,6 +167,15 @@ final class KeysView: UIView {
         tracking.keys.forEach { release($0) }
         cursor = nil
         stopTimer()
+    }
+
+    private func showCallout(_ index: Int) {
+        guard let text = keys[index].key.calloutText else {
+            callout.isHidden = true
+            return
+        }
+        callout.show(text, above: keys[index].frame, in: bounds.width, top: -frame.minY)
+        callout.isHidden = false
     }
 
     private func schedule(after delay: TimeInterval, _ body: @escaping () -> Void) {
@@ -184,9 +212,58 @@ final class KeysView: UIView {
     }
 }
 
+/// 按下字符键时显示在按键上方的放大字符。
+private final class CalloutView: UIView {
+    private let style: KeyStyle
+    private let label = UILabel()
+
+    init(style: KeyStyle) {
+        self.style = style
+        super.init(frame: .zero)
+        isUserInteractionEnabled = false
+        backgroundColor = style.calloutBackground
+        layer.cornerRadius = 13.5
+        layer.cornerCurve = .continuous
+        layer.shadowColor = UIColor.black.cgColor
+        layer.shadowOpacity = 0.12
+        layer.shadowRadius = 8
+        layer.shadowOffset = CGSize(width: 0, height: 2)
+        label.textAlignment = .center
+        label.textColor = style.foreground
+        label.font = .systemFont(ofSize: 38, weight: KeyStyle.fontWeight)
+        label.adjustsFontSizeToFitWidth = true
+        label.minimumScaleFactor = 0.4
+        addSubview(label)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// - Parameter top: 可绘制区域的上边界。键盘扩展画不到自己的视图之外，
+    ///   第一行的气泡会比原生矮一截，底边保持不变。
+    func show(_ text: String, above key: CGRect, in width: CGFloat, top: CGFloat) {
+        let size = CGSize(width: key.width + 24, height: 66.33)
+        let x = min(max(key.midX - size.width / 2, 0), width - size.width)
+        let bottom = key.minY - 2.33
+        let y = max(bottom - size.height, top)
+        frame = CGRect(x: x, y: y, width: size.width, height: bottom - y)
+        label.text = text
+        let baseline = bounds.height - 19.67
+        label.frame = CGRect(x: 2, y: baseline - label.font.ascender, width: size.width - 4, height: label.font.lineHeight)
+    }
+}
+
 private final class KeyView: UIView {
     var onActivate: () -> Void = {}
     var isPressed = false { didSet { if isPressed != oldValue { updateBackground() } } }
+    var isBlank = false {
+        didSet {
+            guard isBlank != oldValue else { return }
+            [label, icon, badge].forEach { $0.isHidden = isBlank }
+            updateBackground()
+        }
+    }
+    var scale: CGFloat = 1 { didSet { if scale != oldValue { updateContent() } } }
     var key: Key? { didSet { if key != oldValue { updateContent() } } }
 
     private let style: KeyStyle
@@ -222,8 +299,8 @@ private final class KeyView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         // 原生按基线对齐，直接居中会偏低约 2pt。
-        let offset = (bounds.height - KeyStyle.referenceHeight) / 2
-        label.frame = CGRect(x: 2 + metrics.dx, y: metrics.baseline + offset - label.font.ascender + 1.0 / 3, width: bounds.width - 4, height: label.font.lineHeight)
+        let baseline = bounds.midY + (metrics.baseline + 1.0 / 3 - KeyStyle.referenceHeight / 2) * scale
+        label.frame = CGRect(x: 2 + metrics.dx, y: baseline - label.font.ascender, width: bounds.width - 4, height: label.font.lineHeight)
         let size = badge.intrinsicContentSize
         badge.frame = CGRect(x: bounds.maxX - 5 - size.width, y: bounds.maxY - 2.5 - size.height, width: size.width, height: size.height)
         icon.frame = bounds
@@ -242,7 +319,7 @@ private final class KeyView: UIView {
         switch key.face {
         case .text(let text):
             metrics = style.textMetrics(key, text)
-            label.font = .systemFont(ofSize: metrics.size, weight: KeyStyle.fontWeight)
+            label.font = .systemFont(ofSize: metrics.size * scale, weight: KeyStyle.fontWeight)
             label.text = metrics.glyph ?? text
             icon.image = nil
             accessibilityLabel = key.spokenName ?? text
@@ -258,6 +335,10 @@ private final class KeyView: UIView {
 
     private func updateBackground() {
         guard let key else { return }
-        backgroundColor = style.background(key, pressed: isPressed)
+        backgroundColor = isBlank ? style.cursorBackground : style.background(key, pressed: isPressed)
+        // 原生按住删除键时图标变为实心。
+        if key.action == .backspace, case .symbol(let name) = key.face {
+            icon.image = UIImage(systemName: isPressed ? name + ".fill" : name)
+        }
     }
 }
