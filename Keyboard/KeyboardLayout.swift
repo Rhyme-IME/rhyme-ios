@@ -16,17 +16,22 @@ struct KeyboardMetrics {
     var totalHeight: CGFloat { pinyinHeight + candidateHeight + keysHeight }
     var keysHeight: CGFloat { insets.top + rowHeight * 4 + rowGap * 3 + insets.bottom }
 
+    /// 两个系统给扩展的底边位置相同（iPhone 18 Pro 上为 799pt），但 iOS 27 的原生按键比 iOS 26 低 7pt。
+    /// 减去之后底部留白为负，末行键帽会超出扩展底边 3–4pt。
+    private static let systemOffset: CGFloat = {
+        if #available(iOS 27, *) { 7 } else { 0 }
+    }()
+
     /// 取自 iOS 27.2 原生拼音 26 键（iPhone 18 Pro，宽 402pt）的采集结果。
     static let portrait = KeyboardMetrics(
         candidateHeight: 45, rowHeight: 43, columnGap: 6, rowGap: 11,
-        // 系统把扩展的底边放在比原生键盘高 17pt 的位置，底部留 3pt 时按键才与原生对齐。
-        insets: UIEdgeInsets(top: 8, left: 20.0 / 3, bottom: 3, right: 20.0 / 3),
+        insets: UIEdgeInsets(top: 8, left: 20.0 / 3, bottom: 3 - systemOffset, right: 20.0 / 3),
         bottomColumns: [1.25, 1.25, 5, 2.5]
     )
     /// 取自同一设备的原生 9 键。键帽比 26 键高 4pt，间隙小 4pt。
     static let ninePortrait = KeyboardMetrics(
         candidateHeight: 45, rowHeight: 47, columnGap: 6, rowGap: 7,
-        insets: UIEdgeInsets(top: 10, left: 23.0 / 3, bottom: 4, right: 22.0 / 3),
+        insets: UIEdgeInsets(top: 10, left: 23.0 / 3, bottom: 4 - systemOffset, right: 22.0 / 3),
         pinyinHeight: 38, bottomColumns: [1.25, 1.25, 5, 2.5]
     )
 

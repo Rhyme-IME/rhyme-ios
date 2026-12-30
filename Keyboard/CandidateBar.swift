@@ -57,6 +57,7 @@ final class CandidateBar: UIView, UICollectionViewDataSource, UICollectionViewDe
         }
         collection.backgroundColor = .clear
         collection.showsHorizontalScrollIndicator = false
+        collection.hideEdgeEffects()
         collection.dataSource = self
         collection.delegate = self
         collection.register(Cell.self, forCellWithReuseIdentifier: "candidate")

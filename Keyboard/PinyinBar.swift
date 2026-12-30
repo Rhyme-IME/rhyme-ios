@@ -13,6 +13,7 @@ final class PinyinBar: UIScrollView {
         self.foreground = foreground
         super.init(frame: .zero)
         showsHorizontalScrollIndicator = false
+        hideEdgeEffects()
         line.backgroundColor = color
         addSubview(line)
     }
@@ -50,5 +51,12 @@ final class PinyinBar: UIScrollView {
         contentSize = CGSize(width: x, height: bounds.height)
         // 分隔线始终横贯整行，不随内容滚动。
         line.frame = CGRect(x: contentOffset.x, y: bounds.height - 1.0 / 3, width: bounds.width, height: 1.0 / 3)
+    }
+}
+
+extension UIScrollView {
+    /// iOS 27 会虚化贴着键盘边缘的滚动内容，候选字会因此看不清。
+    func hideEdgeEffects() {
+        [topEdgeEffect, bottomEdgeEffect, leftEdgeEffect, rightEdgeEffect].forEach { $0.isHidden = true }
     }
 }
