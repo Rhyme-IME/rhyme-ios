@@ -1,0 +1,37 @@
+# Rime for iOS
+
+iOS 端 Rime 输入法：主 App 负责设置和 WebDAV 同步，键盘扩展负责输入，两者通过 App Group 共享词库。
+
+## 目录
+
+- `App/`：主 App（SwiftUI）。唯一联网的部分，账号信息不进入键盘扩展。
+- `Keyboard/`：键盘扩展（UIKit）。`KeyboardLayout` 只做纯计算，`KeysView` 处理触控。
+- `Engine/`：librime 的 Swift 封装，`Engine/Tests` 在 macOS 上用真实方案运行。
+- `Shared/`：两个目标共用的路径和设置。
+- `Packages/RimeSync/`：WebDAV 客户端和快照搬运，不依赖 librime。
+- `Reference/`：采集系统原生键盘截图和坐标的独立工程，不随产品发布。
+
+## 命令
+
+| 用途 | 命令 |
+| --- | --- |
+| 同步测试（真实 WebDAV 服务） | `scripts/test-sync.sh apache`、`scripts/test-sync.sh wsgidav` |
+| 预编译词库并测试引擎 | `scripts/prepare-schema.sh` |
+| 没有 Xcode 时检查类型 | `scripts/typecheck.sh` |
+| 编译 librime | `scripts/build-librime.sh [iphoneos] [iphonesimulator] [macosx]` |
+
+IPA 由 `.github/workflows/build.yml` 构建。推送会取消同一分支上正在进行的构建。
+
+## 约定
+
+- librime 是进程级单例，只能在一个串行队列上调用；打开期间持有用户词库的文件锁。扩展挂起前必须关闭引擎，否则进程会被系统终止。
+- 静态库必须用 `-force_load` 链接。lua、octagram 插件靠静态构造函数注册，普通链接会丢掉它们且不报错。
+- 传给 librime 的路径必须是绝对路径，万象的 Lua 脚本会直接拼接。
+- App Group 组名在运行时由 `Storage` 读取，侧载工具会改写它，不要直接使用声明值。
+- 键盘的尺寸和颜色以 `Reference` 的采集结果为准，不凭印象调整。
+- 依赖版本以提交号或 SHA-256 锁定在脚本里；升级内置组件时同步更新 `Resources/THIRD_PARTY_NOTICES.txt`。
+
+## 数据安全
+
+- 同步只写入本机设备目录，不修改、不删除其他设备的快照；`WebDAVClient` 不提供删除接口。
+- 引擎不写日志文件，避免在设备上留下输入内容。

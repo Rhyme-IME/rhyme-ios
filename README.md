@@ -1,0 +1,52 @@
+# Rime for iOS
+
+iOS 端 Rime 输入法，内置[万象拼音](https://github.com/amzxyz/rime_wanxiang)标准版，通过 WebDAV 与 PC 端同步个人词库。
+
+> 开发中。键盘的尺寸和颜色目前是估计值，尚未按 iOS 27 原生键盘校准，也没有在真机上验证。
+
+## 功能
+
+- 拼音 26 键、9 键，以及英文、数字和符号键盘。两种拼音布局共用一份个人词库。
+- WebDAV 双向同步词频和自造词，合并由 librime 完成，与 PC 端规则一致。
+- 万象语法模型可下载、导入，并可随时开关。
+
+系统要求：iOS 26 或更高版本，iPhone。
+
+## 安装
+
+1. 在 [Actions](../../actions/workflows/build.yml) 中打开最近一次成功的“构建 IPA”，下载 `Rime-ipa`。
+2. 用 AltStore、SideStore 或 Sideloadly 签名安装。签名时需要保留 App Group 权限，否则键盘读不到同步的词库，App 首页会显示提示。
+3. 在系统设置的“键盘”中添加 Rime，并打开“允许完全访问”。
+
+免费 Apple ID 的签名有效期为 7 天，到期前需要续签。
+
+## 与 PC 端同步
+
+PC 端的 Rime 只读写本地文件夹，因此需要由其他工具把这个文件夹与 WebDAV 保持一致，例如 rclone、网盘客户端，或把 WebDAV 挂载为磁盘。
+
+1. 在 PC 端 Rime 用户目录的 `installation.yaml` 中设置：
+
+   ```yaml
+   installation_id: "windows"   # 每台设备必须不同
+   sync_dir: 'D:\Rime\sync'     # 与 WebDAV 保持一致的文件夹
+   ```
+
+2. 在 PC 端执行一次“用户资料同步”，确认 `sync_dir` 中出现 `windows/wanxiang.userdb.txt`。
+3. 在 App 的“WebDAV 同步”中填写服务器、账号，以及 `sync_dir` 在 WebDAV 上对应的目录。
+4. 手机同步后，在 PC 端再执行一次“用户资料同步”，即可取得手机上的词库。
+
+同步范围是所有 `*.userdb.txt` 词库快照，包括个人词库、英文词库、手动排序和输入统计。`*.custom.yaml` 等配置文件不同步。App 只写入本机名称对应的目录，不修改、不删除其他设备的文件。
+
+PC 端需要使用万象标准版。增强版（Pro）的词库名为 `zc`，编码也不同，两者的个人词库不能互通。
+
+## 构建
+
+```bash
+scripts/build-librime.sh iphoneos iphonesimulator   # 编译 librime，需要 Xcode
+scripts/prepare-schema.sh                           # 下载万象、预编译词库、测试引擎
+xcodegen generate
+```
+
+## 许可
+
+本项目代码采用 [MIT](LICENSE) 协议。内置组件的协议见 [THIRD_PARTY_NOTICES](Resources/THIRD_PARTY_NOTICES.txt)，其中万象拼音采用 CC BY 4.0。

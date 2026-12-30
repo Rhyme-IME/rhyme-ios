@@ -27,6 +27,8 @@ targets:
       - path: Resources/SharedSupport
         type: folder
         buildPhase: resources
+      - path: Resources/THIRD_PARTY_NOTICES.txt
+        buildPhase: resources
     dependencies:
       - target: Keyboard
       - package: RimeSync

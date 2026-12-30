@@ -65,13 +65,27 @@ final class SyncService {
             status = .running("正在下载其他设备的词库")
             let downloaded = try await mirror.pull()
             status = .running("正在合并词库")
-            try await merge()
+            try await mergeAfterReleasingKeyboard()
             status = .running("正在上传本机词库")
             let uploaded = try await mirror.push()
             status = .finished(.now, downloaded: downloaded.count, uploaded: uploaded.count)
         } catch {
             status = .failed(error.localizedDescription)
         }
+    }
+
+    /// 用户可能正用 Rime 键盘填写设置，此时词库被键盘扩展锁住。
+    /// 先收起键盘，再给扩展留出关闭引擎的时间。
+    private func mergeAfterReleasingKeyboard() async throws {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        for _ in 0..<4 {
+            do {
+                return try await merge()
+            } catch is RimeEngine.Failure {
+                try await Task.sleep(for: .milliseconds(500))
+            }
+        }
+        try await merge()
     }
 
     private func merge() async throws {

@@ -77,9 +77,29 @@ struct SettingsView: View {
                 }
                 NavigationLink("语言模型") { ModelView() }
             }
+
+            Section {
+                NavigationLink("开源许可") { NoticesView() }
+            }
         }
         .navigationTitle("Rime")
         .onChange(of: settings) { _, new in try? new.save(to: storage) }
+    }
+}
+
+struct NoticesView: View {
+    private let text = Bundle.main.url(forResource: "THIRD_PARTY_NOTICES", withExtension: "txt")
+        .flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
+
+    var body: some View {
+        ScrollView {
+            Text(text)
+                .font(.footnote)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding()
+        }
+        .navigationTitle("开源许可")
     }
 }
 
