@@ -102,8 +102,7 @@ jobs:
             -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- | tail -40
           xcrun simctl install "$udid" DerivedData/Build/Products/Debug-iphonesimulator/Rime.app
           xcrun simctl spawn "$udid" defaults write -g AppleLanguages -array zh-Hans-CN
-          xcrun simctl spawn "$udid" defaults write -g AppleKeyboards -array \
-            dev.sor85.rime.keyboard "en_US@sw=QWERTY;hw=Automatic"
+          # 直接把第三方键盘写进 AppleKeyboards 不会生效，由测试在系统设置中启用。
           xcrun simctl shutdown "$udid"
           xcrun simctl boot "$udid"
           xcrun simctl bootstatus "$udid" -b

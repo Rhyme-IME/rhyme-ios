@@ -1,12 +1,14 @@
 import XCTest
 
 /// 在模拟器里真正弹出 Rime 键盘并打字，验证扩展能启动、引擎能出词、文字能上屏。
-/// 模拟器中没有打开“允许完全访问”，因此不覆盖共享词库。
+/// 键盘按用户的实际步骤启用：从 App 进入系统设置，打开 Rime 和“允许完全访问”。
 final class SmokeTests: XCTestCase {
     func testTypeWithRimeKeyboard() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launch()
+        try enableKeyboard(from: app)
+        app.activate()
         let field = app.descendants(matching: .any).matching(
             NSPredicate(format: "placeholderValue == %@ OR label == %@", "试输入", "试输入")
         ).firstMatch
@@ -30,6 +32,42 @@ final class SmokeTests: XCTestCase {
 
     private func element(_ app: XCUIApplication, _ name: String) -> XCUIElement {
         app.descendants(matching: .any)[name].firstMatch
+    }
+
+    private func enableKeyboard(from app: XCUIApplication) throws {
+        let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+        app.buttons["打开系统设置"].tap()
+        XCTAssertTrue(settings.wait(for: .runningForeground, timeout: 20), "没有打开系统设置")
+
+        let keyboards = settings.descendants(matching: .any).matching(
+            NSPredicate(format: "label IN %@", ["键盘", "Keyboards"])
+        ).firstMatch
+        let found = keyboards.waitForExistence(timeout: 15)
+        record(settings, "settings-app")
+        XCTAssertTrue(found, "App 的设置页中没有“键盘”")
+        keyboards.tap()
+
+        try turnOn(["Rime"], in: settings)
+        try turnOn(["允许完全访问", "Allow Full Access"], in: settings)
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        for host in [settings, springboard] {
+            let allow = host.alerts.buttons.matching(NSPredicate(format: "label IN %@", ["允许", "Allow"])).firstMatch
+            if allow.waitForExistence(timeout: 5) {
+                allow.tap()
+                break
+            }
+        }
+        record(settings, "settings-keyboard")
+    }
+
+    private func turnOn(_ names: [String], in settings: XCUIApplication) throws {
+        let toggle = settings.switches.matching(NSPredicate(format: "label IN %@", names)).firstMatch
+        let found = toggle.waitForExistence(timeout: 10)
+        if !found { record(settings, "settings-missing") }
+        XCTAssertTrue(found, "找不到开关：\(names[0])")
+        guard toggle.value as? String != "1" else { return }
+        // 元素范围是整行，点中间不会切换，要点右侧的开关。
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
     }
 
     private func switchToRime(_ app: XCUIApplication) throws {
