@@ -98,13 +98,19 @@ final class SmokeTests: XCTestCase {
     }
 
     private func switchToRime(_ app: XCUIApplication) throws {
-        for _ in 0..<4 {
-            if element(app, "切换到英文").waitForExistence(timeout: 10) { return }
-            let globe = app.buttons.matching(
-                NSPredicate(format: "label IN %@", ["Next keyboard", "下一个键盘"])
-            ).firstMatch
-            guard globe.exists else { break }
-            globe.tap()
+        let intro = app.buttons.matching(NSPredicate(format: "label IN %@", ["Continue", "继续"])).firstMatch
+        let globe = app.buttons.matching(
+            NSPredicate(format: "label IN %@", ["Next keyboard", "下一个键盘"])
+        ).firstMatch
+        for step in 0..<8 {
+            if element(app, "切换到英文").waitForExistence(timeout: 5) { return }
+            record(app, "rime-switch-\(step)")
+            // 首次点地球键会弹出系统引导页，盖住整个键盘，要先关掉。
+            if intro.exists, intro.isHittable {
+                intro.tap()
+            } else if globe.exists {
+                globe.tap()
+            }
         }
         record(app, "rime-missing")
         XCTFail("没有切换到 Rime 键盘")
