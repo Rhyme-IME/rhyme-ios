@@ -282,8 +282,6 @@ private final class KeyView: UIView {
         layer.cornerRadius = style.cornerRadius
         layer.cornerCurve = .continuous
         label.textAlignment = .center
-        label.adjustsFontSizeToFitWidth = true
-        label.minimumScaleFactor = 0.5
         icon.contentMode = .center
         icon.preferredSymbolConfiguration = style.symbolConfiguration
         addSubview(label)
@@ -299,7 +297,9 @@ private final class KeyView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         // 原生按基线对齐，直接居中会偏低约 2pt。
-        let baseline = bounds.midY + (metrics.baseline + 1.0 / 3 - KeyStyle.referenceHeight / 2) * scale
+        // 基线是相对参考键高量得的，键帽高度不同时保持与中心的距离。
+        let reference = key?.isNine == true ? KeyStyle.nineReferenceHeight : KeyStyle.referenceHeight
+        let baseline = bounds.midY + (metrics.baseline + 1.0 / 3 - reference / 2) * scale
         label.frame = CGRect(x: 2 + metrics.dx, y: baseline - label.font.ascender, width: bounds.width - 4, height: label.font.lineHeight)
         let size = badge.intrinsicContentSize
         badge.frame = CGRect(x: bounds.maxX - 5 - size.width, y: bounds.maxY - 2.5 - size.height, width: size.width, height: size.height)
@@ -320,11 +320,17 @@ private final class KeyView: UIView {
         case .text(let text):
             metrics = style.textMetrics(key, text)
             label.font = .systemFont(ofSize: metrics.size * scale, weight: KeyStyle.fontWeight)
-            label.text = metrics.glyph ?? text
+            // 字距会加在最后一个字之后，居中时要补回一半。
+            metrics.dx += metrics.kern / 2
+            label.attributedText = NSAttributedString(string: metrics.glyph ?? text, attributes: [
+                .kern: metrics.kern, .font: label.font!, .foregroundColor: color,
+            ])
             icon.image = nil
             accessibilityLabel = key.spokenName ?? text
         case .symbol(let name):
             label.text = nil
+            // 原生 9 键的图标比 26 键大。
+            icon.preferredSymbolConfiguration = key.isNine ? .init(pointSize: 22, weight: .light) : style.symbolConfiguration
             icon.image = UIImage(systemName: name)
             accessibilityLabel = key.spokenName
         }

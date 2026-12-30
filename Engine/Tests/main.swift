@@ -156,12 +156,32 @@ func testDesktop() throws {
     check("不改动 PC 端的快照", try Data(contentsOf: snapshot) == Data(original.utf8))
 }
 
+func testNinePinyin() throws {
+    func choices(_ input: String, _ preedit: String) -> [String] { NinePinyin.choices(input: input, preedit: preedit) }
+    check("可选音节", choices("64426", "ni hao") == ["mi", "ni", "o"], "\(choices("64426", "ni hao"))")
+    check("选过音节后给出下一个", choices("ni426", "ni hao").prefix(2) == ["gan", "gao"], "\(choices("ni426", "ni hao"))")
+    check("避免音节连读", NinePinyin.applying("an", input: "xi26", preedit: "xi an") == "xi'an")
+    check("只处理未选字的部分", NinePinyin.applying("hao", input: "64426426", preedit: "你hao hao") == "64hao426")
+    check("退格前还原字母", NinePinyin.revertingLetters(input: "64hao", preedit: "你hao") == "64426")
+
+    let engine = RimeEngine(sharedDirectory: shared, userDirectory: work.appending(component: "nine"))
+    try engine.open(schema: "wanxiang_t9")
+    _ = type(engine, "64426")
+    for (syllable, first) in [("mi", "米糕"), ("gan", "蜜柑")] {
+        if let next = NinePinyin.applying(syllable, input: engine.input, preedit: engine.state.preedit) { engine.input = next }
+        let result = engine.candidates(limit: 5).map(\.text)
+        check("选 \(syllable) 后首选 \(first)", result.first == first, "\(engine.input) \(result)")
+    }
+    engine.close()
+}
+
 do {
     switch arguments[1] {
     case "prebuild": try prebuild()
     case "test":
         try test()
         try testDesktop()
+        try testNinePinyin()
     default: fatalError("未知命令：\(arguments[1])")
     }
 } catch {

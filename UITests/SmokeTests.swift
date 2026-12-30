@@ -17,9 +17,21 @@ final class SmokeTests: XCTestCase {
         app.terminate()
         app.launch()
         element(app, "拼音 9 键").tap()
-        type(["MNO", "GHI", "GHI", "ABC", "MNO"], in: app, name: "rime9")
+        let nine = ["MNO", "GHI", "GHI", "ABC", "MNO"]
+        type(nine, in: app, name: "rime9")
+        let nineSpace = element(app, "空格").frame
 
-        XCTAssertLessThan(globe.minY - space.maxY, 15, "键盘下方有多余空白：空格 \(space)，地球键 \(globe)")
+        // 选定读音 mi 后，首选应从“你好”变为 mi 开头的词。
+        for key in nine { element(app, key).tap() }
+        element(app, "拼音 mi").tap()
+        let filtered = element(app, "米糕").waitForExistence(timeout: 10)
+        record(app, "rime9-pinyin")
+        XCTAssertTrue(filtered, "选拼音后没有出现“米糕”")
+        XCTAssertFalse(element(app, "你好").exists, "选拼音后仍有其他读音的候选")
+
+        for frame in [space, nineSpace] {
+            XCTAssertLessThan(globe.minY - frame.maxY, 15, "键盘下方有多余空白：空格 \(frame)，地球键 \(globe)")
+        }
     }
 
     /// 切到 Rime，输入 ni hao，选择候选并确认上屏。

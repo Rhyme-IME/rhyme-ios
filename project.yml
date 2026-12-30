@@ -66,6 +66,7 @@ targets:
       - Keyboard
       - Shared
       - Engine/RimeEngine.swift
+      - Engine/NinePinyin.swift
     dependencies:
       - framework: Frameworks/Rime.xcframework
         embed: false

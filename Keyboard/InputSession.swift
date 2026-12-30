@@ -17,6 +17,8 @@ final class InputSession {
         var fallback = Fallback.none
         var state = RimeState()
         var candidates: [RimeCandidateItem] = []
+        /// 9 键当前可选的音节。
+        var pinyin: [String] = []
     }
 
     /// X11 键值，librime 用它表示功能键。
@@ -34,6 +36,7 @@ final class InputSession {
 
     private let queue = DispatchQueue(label: "rime.input", qos: .userInteractive)
     private let engine: RimeEngine
+    private var isNine = false
 
     init(storage: Storage) {
         engine = RimeEngine(sharedDirectory: storage.sharedSupport, userDirectory: storage.user)
@@ -43,6 +46,7 @@ final class InputSession {
         queue.async { [self] in
             do {
                 try engine.open(schema: schema)
+                isNine = schema == KeyboardSettings.Layout.nine.schema
                 publish()
             } catch {
                 DispatchQueue.main.async { self.onFailure(error) }
@@ -57,6 +61,10 @@ final class InputSession {
 
     func send(_ key: Int32, fallback: Fallback) {
         queue.async { [self] in
+            if isNine, key == Key.backspace,
+               let digits = NinePinyin.revertingLetters(input: engine.input, preedit: engine.state.preedit) {
+                engine.input = digits
+            }
             let handled = engine.process(key: key)
             publish(fallback: handled ? .none : fallback)
         }
@@ -80,6 +88,14 @@ final class InputSession {
     func select(_ index: Int) {
         queue.async { [self] in
             engine.select(index)
+            publish()
+        }
+    }
+
+    /// 9 键选定一个音节，只保留读音相符的候选。
+    func choosePinyin(_ syllable: String) {
+        queue.async { [self] in
+            if let next = NinePinyin.applying(syllable, input: engine.input, preedit: engine.state.preedit) { engine.input = next }
             publish()
         }
     }
@@ -109,6 +125,9 @@ final class InputSession {
     private func publish(fallback: Fallback = .none) {
         var update = Update(commit: engine.takeCommit(), fallback: fallback, state: engine.state)
         update.candidates = engine.candidates(limit: Self.initialCandidates)
+        if isNine, update.state.isComposing {
+            update.pinyin = NinePinyin.choices(input: engine.input, preedit: update.state.preedit)
+        }
         DispatchQueue.main.async { self.onUpdate(update) }
     }
 }

@@ -8,9 +8,14 @@ final class KeyboardViewController: UIInputViewController {
     private var isEnglish = false
     private var isShifted = false
     private var hasMarkedText = false
+    private var isComposing = false
+    private var pinyin: [String] = []
+    /// 标点键刚上屏的标点，紧接着再点时替换它。
+    private var lastPunctuation: Int?
 
     private let keysView = KeysView(style: .system)
     private let candidateBar = CandidateBar(style: .system)
+    private let pinyinBar = PinyinBar(foreground: CandidateBar.Style.system.foreground, line: CandidateBar.Style.system.gridLine)
     private let message = UILabel()
     private let content = UIView()
     private var height: NSLayoutConstraint?
@@ -33,11 +38,15 @@ final class KeyboardViewController: UIInputViewController {
             content.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             content.trailingAnchor.constraint(equalTo: view.trailingAnchor),
         ])
-        [candidateBar, message, keysView].forEach(content.addSubview)
+        [pinyinBar, candidateBar, message, keysView].forEach(content.addSubview)
+        pinyinBar.onSelect = { [weak self] in self?.session?.choosePinyin($0) }
 
         keysView.onAction = { [weak self] in self?.perform($0) }
         keysView.onMoveCursor = { [weak self] in self?.textDocumentProxy.adjustTextPosition(byCharacterOffset: $0) }
-        keysView.onCursorModeChange = { [weak self] in self?.candidateBar.isHidden = $0 }
+        keysView.onCursorModeChange = { [weak self] in
+            self?.candidateBar.isHidden = $0
+            self?.pinyinBar.isHidden = $0
+        }
         keysView.onPress = { _ in UIDevice.current.playInputClick() }
         candidateBar.onSelect = { [weak self] in self?.session?.select($0) }
         candidateBar.onToggle = { [weak self] in
@@ -73,9 +82,12 @@ final class KeyboardViewController: UIInputViewController {
         let side = metrics.isLandscape && view.safeAreaInsets.left > 0 ? view.safeAreaInsets.left + 13 : 0
         let width = view.bounds.width - side * 2
         candidateBar.rowHeight = metrics.candidateHeight
-        candidateBar.frame = CGRect(x: side, y: 0, width: width, height: candidateBar.isExpanded ? metrics.totalHeight : metrics.candidateHeight)
-        message.frame = CGRect(x: 12, y: 0, width: view.bounds.width - 24, height: metrics.candidateHeight)
-        keysView.frame = CGRect(x: side, y: metrics.candidateHeight, width: width, height: metrics.keysHeight)
+        let top = metrics.pinyinHeight
+        pinyinBar.isHidden = top == 0
+        pinyinBar.frame = CGRect(x: side, y: 0, width: width, height: top)
+        candidateBar.frame = CGRect(x: side, y: top, width: width, height: candidateBar.isExpanded ? metrics.totalHeight - top : metrics.candidateHeight)
+        message.frame = CGRect(x: 12, y: top, width: view.bounds.width - 24, height: metrics.candidateHeight)
+        keysView.frame = CGRect(x: side, y: top + metrics.candidateHeight, width: width, height: metrics.keysHeight)
         reloadKeys()
     }
 
@@ -114,7 +126,8 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private var metrics: KeyboardMetrics {
-        view.window?.windowScene?.effectiveGeometry.interfaceOrientation.isLandscape == true ? .landscape : .portrait
+        view.window?.windowScene?.effectiveGeometry.interfaceOrientation.isLandscape == true ? .landscape
+            : settings.layout == .nine && !isEnglish && page != .symbols ? .ninePortrait : .portrait
     }
 
     // MARK: 引擎
@@ -138,7 +151,7 @@ final class KeyboardViewController: UIInputViewController {
         self.session = session
         session.start(schema: settings.layout.schema)
         if isEnglish { session.setASCIIMode(true) }
-        reloadKeys()
+        relayout()
     }
 
     @objc private func stopSession() {
@@ -146,6 +159,9 @@ final class KeyboardViewController: UIInputViewController {
         self.session = nil
         session.stop()
         clearMarkedText()
+        isComposing = false
+        pinyin = []
+        pinyinBar.show([])
         candidateBar.show([])
         setCandidatesExpanded(false)
     }
@@ -174,6 +190,12 @@ final class KeyboardViewController: UIInputViewController {
             hasMarkedText = true
         }
         keysView.canMoveCursor = !update.state.isComposing
+        pinyin = update.pinyin
+        pinyinBar.show(update.pinyin)
+        if isComposing != update.state.isComposing {
+            isComposing = update.state.isComposing
+            reloadKeys()
+        }
         candidateBar.show(update.candidates)
         if update.candidates.isEmpty { setCandidatesExpanded(false) }
     }
@@ -187,8 +209,21 @@ final class KeyboardViewController: UIInputViewController {
 
     // MARK: 按键
 
+    private static let punctuation = ["，", "。", "？", "！"]
+
     private func perform(_ action: KeyAction) {
+        let previousPunctuation = lastPunctuation
+        lastPunctuation = nil
         switch action {
+        case .text(let text):
+            session?.insert(text)
+        case .punctuation:
+            let index = previousPunctuation.map { ($0 + 1) % Self.punctuation.count } ?? 0
+            if previousPunctuation != nil { textDocumentProxy.deleteBackward() }
+            session?.insert(Self.punctuation[index])
+            lastPunctuation = index
+        case .choosePinyin:
+            if let first = pinyin.first { session?.choosePinyin(first) }
         case .character(let text):
             // 数字和符号页直接上屏，否则组字时数字会被引擎当成选词或声调。
             if page == .letters, !isEnglish, let character = text.first {
@@ -214,21 +249,28 @@ final class KeyboardViewController: UIInputViewController {
         case .page(let page):
             self.page = page
             isShifted = false
-            reloadKeys()
+            relayout()
         case .toggleLanguage:
             isEnglish.toggle()
             isShifted = false
             page = .letters
             session?.setASCIIMode(isEnglish)
-            reloadKeys()
+            relayout()
         }
+    }
+
+    /// 9 键与其他页面的高度不同，换页时要连同键盘高度一起更新。
+    private func relayout() {
+        updateHeight()
+        view.setNeedsLayout()
+        view.layoutIfNeeded()
     }
 
     private func reloadKeys() {
         guard keysView.bounds.width > 0 else { return }
         keysView.show(KeyboardLayout(
             layout: settings.layout, page: page, isEnglish: isEnglish, isShifted: isShifted,
-            returnKey: returnKey, metrics: metrics, width: keysView.bounds.width
+            isComposing: isComposing, returnKey: returnKey, metrics: metrics, width: keysView.bounds.width
         ).keys())
     }
 

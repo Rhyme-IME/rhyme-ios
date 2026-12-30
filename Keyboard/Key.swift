@@ -15,6 +15,12 @@ enum KeyAction: Equatable {
     case clear
     case page(KeyboardPage)
     case toggleLanguage
+    /// 直接上屏一段文字，不经过引擎。
+    case text(String)
+    /// 9 键的标点键，连续点按时依次替换为下一个标点。
+    case punctuation
+    /// 依次选定拼音行中的下一个音节。
+    case choosePinyin
 }
 
 struct Key: Equatable {
@@ -39,6 +45,8 @@ struct Key: Equatable {
     var badge: String?
     /// 使用较小的字号。
     var isCompact = false
+    /// 9 键布局的按键，字号和字距与 26 键不同。
+    var isNine = false
 
     /// 按下时弹出放大气泡的按键。9 键的键面是字母组，与实际输入不同，不弹气泡。
     var calloutText: String? {
@@ -61,6 +69,8 @@ struct KeyStyle {
         var baseline: CGFloat
         /// 相对水平居中的偏移。
         var dx: CGFloat = 0
+        /// 字距，原生 9 键的字母组和中文功能键带有额外字距。
+        var kern: CGFloat = 0
         /// 键帽上显示的字形，与上屏字符不同时才设置。原生的部分全角标点显示为半角字形。
         var glyph: String?
     }
@@ -90,6 +100,7 @@ struct KeyStyle {
     ]
 
     static let referenceHeight: CGFloat = 43
+    static let nineReferenceHeight: CGFloat = 47
     /// 按笔画面积拟合，介于 light（-0.4）和 regular（0）之间。
     static let fontWeight = UIFont.Weight(-0.25)
 
@@ -112,7 +123,25 @@ struct KeyStyle {
         return key.role == .prominent ? prominentBackground : background
     }
 
+    /// 9 键的键帽高 47pt，这里的基线同样以键帽顶部为准，由视图换算。
+    private static func nineMetrics(_ key: Key, _ text: String) -> TextMetrics {
+        switch text {
+        // 语言切换键与字母组“ABC”文字相同，但没有额外字距。
+        case "ABC" where key.isCompact: return TextMetrics(size: 15, baseline: 29.77)
+        case "123", "#@¥": return TextMetrics(size: 15, baseline: 29.2)
+        case "，。？！": return TextMetrics(size: 14, baseline: 28.4, glyph: ",。?!")
+        case ".,:": return TextMetrics(size: 15, baseline: 29.06, kern: 2.25)
+        case "拼音", "更多": return TextMetrics(size: 16, baseline: 29.1)
+        case "^_^": return TextMetrics(size: 13, baseline: 29)
+        default: break
+        }
+        if text.count == 1 { return TextMetrics(size: 21, baseline: 30) }
+        if text.first?.isASCII == true { return TextMetrics(size: 15.3, baseline: 29.09, kern: 1.3) }
+        return TextMetrics(size: 16, baseline: 29.4, dx: 0.6, kern: 2)
+    }
+
     func textMetrics(_ key: Key, _ text: String) -> TextMetrics {
+        if key.isNine { return Self.nineMetrics(key, text) }
         if key.role == .input {
             if let special = Self.punctuation[text] { return special }
             let isLowercase = text.count == 1 && text.first!.isLowercase

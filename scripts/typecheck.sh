@@ -21,7 +21,7 @@ swiftc "${flags[@]}" -parse-as-library -emit-module -module-name RimeSync \
 for target in App Keyboard; do
   [ -d "$root/$target" ] || continue
   echo "== $target"
-  find "$root/$target" "$root/Shared" "$root/Engine/RimeEngine.swift" -name '*.swift' -print0 |
+  find "$root/$target" "$root/Shared" "$root/Engine/RimeEngine.swift" "$root/Engine/NinePinyin.swift" -name '*.swift' -print0 |
     xargs -0 swiftc "${flags[@]}" -parse-as-library -typecheck -module-name "$target"
 done
 echo "类型检查通过"

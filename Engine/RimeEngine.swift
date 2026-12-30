@@ -108,6 +108,12 @@ final class RimeEngine {
         if isOpen { api.pointee.clear_composition(session) }
     }
 
+    /// 尚未上屏的原始按键串。改写它不会影响已经选过字的部分。
+    var input: String {
+        get { isOpen ? api.pointee.get_input(session).map { String(cString: $0) } ?? "" : "" }
+        set { if isOpen { _ = api.pointee.set_input(session, newValue) } }
+    }
+
     func setOption(_ name: String, _ value: Bool) {
         if isOpen { api.pointee.set_option(session, name, value ? 1 : 0) }
     }

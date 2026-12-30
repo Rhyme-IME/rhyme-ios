@@ -34,7 +34,7 @@ YAML
 
 # 插件靠静态构造函数注册，必须用 force_load 完整载入静态库。
 swiftc -O -swift-version 5 -target arm64-apple-macosx14.0 -I "$vendor/build/headers" \
-  "$root/Engine/RimeEngine.swift" "$root/Engine/Tests/main.swift" \
+  "$root/Engine/RimeEngine.swift" "$root/Engine/NinePinyin.swift" "$root/Engine/Tests/main.swift" \
   -Xlinker -force_load -Xlinker "$library" -o "$vendor/engine-test"
 
 "$vendor/engine-test" prebuild "$shared"
