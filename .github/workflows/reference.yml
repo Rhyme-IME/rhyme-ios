@@ -40,7 +40,6 @@ jobs:
           xcrun simctl spawn "$udid" defaults write -g AppleLocale zh_CN
           xcrun simctl spawn "$udid" defaults write -g AppleKeyboards -array \
             "zh_Hans-Pinyin@sw=Pinyin-Simplified;hw=Automatic" \
-            "zh_Hans-Pinyin@sw=Pinyin10-Simplified;hw=Automatic" \
             "en_US@sw=QWERTY;hw=Automatic" \
             "emoji@sw=Emoji"
           xcrun simctl spawn "$udid" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
@@ -52,22 +51,43 @@ jobs:
         run: |
           set -o pipefail
           status=0
-          for appearance in light dark; do
+          capture() { # capture <结果名> <外观> <测试参数...>
+            local name=$1 appearance=$2
+            shift 2
             xcrun simctl ui "$UDID" appearance "$appearance"
             # TEST_RUNNER_ 前缀的变量会传给测试进程。
             TEST_RUNNER_APPEARANCE=$appearance xcodebuild test \
               -project Reference/Reference.xcodeproj -scheme Reference \
-              -destination "id=$UDID" -parallel-testing-enabled NO \
-              -resultBundlePath "$RUNNER_TEMP/$appearance.xcresult" | tail -80 || status=1
+              -destination "id=$UDID" -parallel-testing-enabled NO "$@" \
+              -resultBundlePath "$RUNNER_TEMP/$name-$appearance.xcresult" | tail -80 || status=1
+          }
+          tests=ReferenceUITests/CaptureTests
+          # 系统对同一种语言只保留一个键盘，9 键必须单独启用后再采集。
+          # 先采 9 键：这一轮失败时仍能拿到其余结果。
+          xcrun simctl spawn "$UDID" defaults write -g AppleKeyboards -array \
+            "zh_Hans-Pinyin@sw=Pinyin10-Simplified;hw=Automatic" "en_US@sw=QWERTY;hw=Automatic"
+          xcrun simctl shutdown "$UDID"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b > /dev/null
+          for appearance in light dark; do
+            capture nine "$appearance" -only-testing:$tests/testPinyin9 -only-testing:$tests/testPinyin9Landscape
+          done
+          xcrun simctl spawn "$UDID" defaults write -g AppleKeyboards -array \
+            "zh_Hans-Pinyin@sw=Pinyin-Simplified;hw=Automatic" "en_US@sw=QWERTY;hw=Automatic" "emoji@sw=Emoji"
+          xcrun simctl shutdown "$UDID"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b > /dev/null
+          for appearance in light dark; do
+            capture full "$appearance" -skip-testing:$tests/testPinyin9 -skip-testing:$tests/testPinyin9Landscape
           done
           exit $status
 
       - name: 导出附件
         if: always()
         run: |
-          for appearance in light dark; do
-            xcrun xcresulttool export attachments --path "$RUNNER_TEMP/$appearance.xcresult" \
-              --output-path "$RUNNER_TEMP/reference/$appearance"
+          for result in "$RUNNER_TEMP"/*.xcresult; do
+            xcrun xcresulttool export attachments --path "$result" \
+              --output-path "$RUNNER_TEMP/reference/$(basename "$result" .xcresult)"
           done
 
       - uses: actions/upload-artifact@v4

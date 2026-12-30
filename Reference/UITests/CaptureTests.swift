@@ -101,12 +101,17 @@ final class CaptureTests: XCTestCase {
     func testLandscape() throws {
         XCUIDevice.shared.orientation = .landscapeLeft
         defer { XCUIDevice.shared.orientation = .portrait }
-        for (name, keyboard) in [("pinyin26", "sw=Pinyin-Simplified"), ("pinyin9", "sw=Pinyin10-Simplified")] {
-            let app = launch(keyboard)
-            settle()
-            try record(app, "\(name)-landscape-\(appearance)")
-            app.terminate()
-        }
+        let app = launch("sw=Pinyin-Simplified")
+        settle()
+        try record(app, "pinyin26-landscape-\(appearance)")
+    }
+
+    func testPinyin9Landscape() throws {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let app = launch("sw=Pinyin10-Simplified")
+        settle()
+        try record(app, "pinyin9-landscape-\(appearance)")
     }
 
     /// press 会阻塞主线程，按住期间的画面要在后台线程连续截取。
