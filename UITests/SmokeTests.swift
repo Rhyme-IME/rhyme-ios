@@ -175,6 +175,20 @@ final class SmokeTests: XCTestCase {
         app.activate()
         checkHeight(app, "height-3-foreground")
 
+        #if EARLY_KEYBOARD_SIZING
+        // FB24460699：重启宿主清除上一次切换键盘的影响。两次测量之间保持焦点，不点地球键。
+        app.terminate()
+        app.launch()
+        guard field.waitForExistence(timeout: 20) else { return XCTFail("重新启动后找不到输入框") }
+        field.tap()
+        guard rimeKey(app).waitForExistence(timeout: 20) else { return XCTFail("重启后未直接恢复 Rime") }
+        checkHeight(app, "height-fb-before")
+        XCUIDevice.shared.press(.home)
+        settle()
+        app.activate()
+        checkHeight(app, "height-fb-after")
+        #endif
+
         // 9 键比 26 键高，切换后要跟着变。
         dismissKeyboard(app)
         element(app, "拼音 9 键").tap()
