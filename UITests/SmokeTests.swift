@@ -255,6 +255,53 @@ final class SmokeTests: XCTestCase {
         XCTAssertEqual(toggle.value as? String, "1", "“\(name)”没有打开")
     }
 
+    /// 展开和收起候选后，候选和按键都要能点按。动画过程看测试录像。
+    func testExpandCandidates() throws {
+        let app = XCUIApplication()
+        app.launch()
+        XCTAssertTrue(app.buttons["打开系统设置"].waitForExistence(timeout: 20), "App 没有启动")
+        try enableKeyboard(from: app)
+        element(app, "拼音 26 键").tap()
+        let field = element(app, "trial")
+        field.tap()
+        switchToRime(app)
+        for key in ["n", "i"] { element(app, key).tap() }
+        let expand = app.buttons["更多候选"], collapse = app.buttons["收起候选"]
+        for round in 1...3 {
+            XCTAssertTrue(expand.waitForExistence(timeout: 10), "第 \(round) 次找不到展开按钮")
+            expand.tap()
+            XCTAssertTrue(collapse.waitForExistence(timeout: 10), "第 \(round) 次没有展开")
+            settle()
+            if round == 1 { record(app, "expand-open") }
+            collapse.tap()
+            XCTAssertTrue(expand.waitForExistence(timeout: 10), "第 \(round) 次没有收起")
+            settle()
+        }
+        record(app, "expand-closed")
+
+        // 连续快速切换后仍要停在正确的状态。
+        let button = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: expand.frame.midX, dy: expand.frame.midY))
+        for _ in 0..<4 { button.tap() }
+        settle()
+        XCTAssertTrue(expand.exists, "快速切换后没有回到收起状态")
+        element(app, "h").tap()
+        element(app, "a").tap()
+        element(app, "o").tap()
+        XCTAssertTrue(element(app, "你好").waitForExistence(timeout: 10), "收起后按键不能输入")
+
+        expand.tap()
+        settle()
+        // 选词后候选立即更换并收起。
+        element(app, "你好").tap()
+        let committed = expectation(for: NSPredicate(format: "value == %@", "你好"), evaluatedWith: field)
+        XCTAssertEqual(XCTWaiter.wait(for: [committed], timeout: 10), .completed, "输入框内容：\(String(describing: field.value))")
+        XCTAssertTrue(expand.waitForExistence(timeout: 10), "选词后没有收起")
+        settle()
+        record(app, "expand-selected")
+        element(app, "q").tap()
+        XCTAssertTrue(collapse.exists == false && element(app, "q").isHittable, "收起后按键被挡住")
+    }
+
     /// 连接失败时要显示原因并能重试，没有设置服务器时不能修改名称。
     func testRenameDevice() throws {
         let app = XCUIApplication()

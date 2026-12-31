@@ -65,7 +65,7 @@ final class KeyboardViewController: UIInputViewController {
         }
         candidateBar.onToggle = { [weak self] in
             guard let self else { return }
-            setCandidatesExpanded(!candidateBar.isExpanded)
+            setCandidatesExpanded(!candidateBar.isExpanded, animated: true)
         }
         candidateBar.onNeedMore = { [weak self] start in
             self?.session?.loadCandidates(from: start, limit: 50) { self?.candidateBar.append($0, from: start) }
@@ -108,7 +108,7 @@ final class KeyboardViewController: UIInputViewController {
         let top = metrics.pinyinHeight
         pinyinBar.isHidden = top == 0
         pinyinBar.frame = CGRect(x: side, y: 0, width: width, height: top)
-        candidateBar.frame = CGRect(x: side, y: top, width: width, height: candidateBar.isExpanded ? metrics.totalHeight - top : metrics.candidateHeight)
+        candidateBar.frame = CGRect(x: side, y: top, width: width, height: metrics.totalHeight - top)
         message.frame = CGRect(x: 12, y: top, width: view.bounds.width - 24, height: metrics.candidateHeight)
         keysView.frame = CGRect(x: side, y: top + metrics.candidateHeight, width: width, height: metrics.keysHeight)
         reloadKeys()
@@ -213,13 +213,24 @@ final class KeyboardViewController: UIInputViewController {
         pinyin = []
         pinyinBar.show([])
         candidateBar.show([], highlightsFirst: false)
-        setCandidatesExpanded(false)
+        setCandidatesExpanded(false, animated: false)
     }
 
-    private func setCandidatesExpanded(_ expanded: Bool) {
-        candidateBar.isExpanded = expanded
-        keysView.isHidden = expanded
-        view.setNeedsLayout()
+    private func setCandidatesExpanded(_ expanded: Bool, animated: Bool) {
+        guard expanded != candidateBar.isExpanded else { return }
+        // 展开时候选盖在淡出的按键上。收起后按键气泡要盖住候选栏，并且立即可以点按。
+        content.bringSubviewToFront(expanded ? candidateBar : keysView)
+        candidateBar.setExpanded(expanded, animated: animated)
+        guard animated else {
+            keysView.layer.removeAllAnimations()
+            keysView.alpha = expanded ? 0 : 1
+            return
+        }
+        // 原生展开时按键与候选同步淡出，收起时等候选快收完才淡入。
+        UIView.animate(
+            withDuration: expanded ? CandidateBar.transitionDuration : 0.15, delay: expanded ? 0 : 0.15,
+            options: [.curveEaseInOut, .beginFromCurrentState, .allowUserInteraction]
+        ) { self.keysView.alpha = expanded ? 0 : 1 }
     }
 
     private func apply(_ update: InputSession.Update) {
@@ -247,7 +258,7 @@ final class KeyboardViewController: UIInputViewController {
             reloadKeys()
         }
         candidateBar.show(update.candidates, highlightsFirst: update.state.isComposing)
-        if !update.state.isComposing { setCandidatesExpanded(false) }
+        if !update.state.isComposing { setCandidatesExpanded(false, animated: true) }
     }
 
     private func clearMarkedText() {

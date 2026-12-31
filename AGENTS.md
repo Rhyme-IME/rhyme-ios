@@ -36,6 +36,7 @@ IPA 由 `.github/workflows/build.yml` 构建。推送会取消同一分支上正
 - 键盘的尺寸和颜色以 `Reference` 的采集结果为准，不凭印象调整。真机与模拟器不一致时以真机截图为准，例如小写字母的基线。
 - 键盘高度固定，按键始终按底边对齐原生。系统有时会在扩展上方多留 17pt，扩展读不到也去不掉，不要再根据临时高度、通知等线索推断并扣减：换一个宿主 App 就会判断错，使候选栏被压扁。数值由宿主进程里的 UIKit 计算（`+[UIKeyboardImpl shouldPadTopOfKeyboardForOrientation:]` 为真时加 `24 − keyplanePadding`，系统布局尚未载入时为 0），依据都在宿主 App 的内存里，扩展没有接口能修改。
 - 浅色键帽的颜色来自 `KeyFillView` 的滤镜，结果略超纯白，截图会截断到 255，不能靠截图判断颜色是否一致。要验证滤镜是否生效，可临时把底色改成黑色，生效时键帽仍是白色。
+- 展开候选的动画按 `Reference` 的 `testExpandAnimation` 录像还原：0.25 秒，一行候选滑到网格位置，其余各行随下边缘露出，按键淡出。`CandidateBar` 始终占满展开后的范围，收起时靠 `point(inside:)` 把下方的触摸留给按键。
 - 触发范围以 `Reference` 中 `testTouchAreas` 的逐点实测为准。系统会丢掉落在扩展全透明像素上的触摸，所以可触摸区域必须垫 `UIColor.touchable`，不能改回透明。
 - 依赖版本以提交号或 SHA-256 锁定在脚本里；升级内置组件时同步更新 `Resources/THIRD_PARTY_NOTICES.txt`。
 

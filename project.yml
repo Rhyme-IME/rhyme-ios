@@ -115,3 +115,5 @@ schemes:
       targets: [RimeUITests]
       # 不附加调试器，避免启动 App 时等待 Xcode 超时。
       debugEnabled: false
+      # 动画只能从录像里检查，通过的用例也要保留。
+      deleteScreenshotsWhenEachTestSucceeds: false
