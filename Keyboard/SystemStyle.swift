@@ -24,7 +24,7 @@ extension KeyStyle {
 extension CandidateBar.Style {
     static var system: CandidateBar.Style {
         CandidateBar.Style(
-            font: .systemFont(ofSize: 19.5), foreground: .dynamic(light: .black, dark: .white),
+            font: .systemFont(ofSize: 20), foreground: .dynamic(light: .black, dark: .white),
             highlight: .dynamic(light: UIColor(white: 1, alpha: 0.75), dark: UIColor(white: 1, alpha: 0.13)),
             cornerRadius: 9, separator: UIColor(white: 0.5, alpha: 0.35), padding: 10,
             gridLine: .dynamic(light: UIColor(white: 0.55, alpha: 1), dark: UIColor(white: 0.04, alpha: 1)),

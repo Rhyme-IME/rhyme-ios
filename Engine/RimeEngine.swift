@@ -83,6 +83,9 @@ final class RimeEngine {
         }
         // 万象会把表情、翻译等提示拼进组字串，而组字串要原样显示在输入框里。
         setOption("super_tips", false)
+        // 上屏后根据个人习惯联想下一个词。这两个选项互斥，要先关掉“关闭预测”。
+        setOption("user_predict_off", false)
+        setOption("user_predict_post", true)
     }
 
     private func isDeployed(_ schema: String) -> Bool {
@@ -120,6 +123,9 @@ final class RimeEngine {
         set { if isOpen { _ = api.pointee.set_input(session, newValue) } }
     }
 
+    /// 正在显示上屏后的联想词。librime 这时也报告为组字状态，但没有任何输入。
+    var isPredicting: Bool { isOpen && input.isEmpty && !candidates(limit: 1).isEmpty }
+
     func setOption(_ name: String, _ value: Bool) {
         if isOpen { api.pointee.set_option(session, name, value ? 1 : 0) }
     }
@@ -142,7 +148,7 @@ final class RimeEngine {
         status.data_size = Self.dataSize(RimeStatus.self)
         if api.pointee.get_status(session, &status) != 0 {
             result.schemaID = status.schema_id.map { String(cString: $0) } ?? ""
-            result.isComposing = status.is_composing != 0
+            result.isComposing = status.is_composing != 0 && !input.isEmpty
             result.isASCIIMode = status.is_ascii_mode != 0
             _ = api.pointee.free_status(&status)
         }

@@ -194,6 +194,35 @@ func testHandover() throws {
     old.close()
 }
 
+/// 上屏后联想下一个词，且不影响继续打字。
+func testPrediction() throws {
+    let engine = RimeEngine(sharedDirectory: shared, userDirectory: work.appending(component: "predict"))
+    for (schema, words) in [("wanxiang", ["women", "yiqi"]), ("wanxiang_t9", ["96636", "9474"])] {
+        try engine.open(schema: schema)
+        for _ in 0..<2 {
+            for keys in words {
+                _ = type(engine, keys)
+                engine.select(0)
+                _ = engine.takeCommit()
+            }
+        }
+        _ = type(engine, words[0])
+        engine.select(0)
+        _ = engine.takeCommit()
+        check("\(schema) 上屏后有联想", engine.isPredicting && !engine.state.isComposing, "\(engine.state)")
+        engine.clear()
+        check("\(schema) 联想可以收起", !engine.isPredicting)
+        check("\(schema) 收起后退格交给键盘", !engine.process(key: 0xff08))
+        check("\(schema) 收起后空格交给键盘", !engine.process(key: 0x20))
+    }
+    // 引擎不能吞掉连续输入的按键。
+    try engine.open(schema: "wanxiang")
+    let long = "jintiantianqihenhaowomenyiqichuquwanba"
+    _ = type(engine, long)
+    check("连续输入不丢字母", engine.input == long, engine.input)
+    engine.close()
+}
+
 do {
     switch arguments[1] {
     case "prebuild": try prebuild()
@@ -202,6 +231,7 @@ do {
         try testDesktop()
         try testNinePinyin()
         try testHandover()
+        try testPrediction()
     default: fatalError("未知命令：\(arguments[1])")
     }
 } catch {

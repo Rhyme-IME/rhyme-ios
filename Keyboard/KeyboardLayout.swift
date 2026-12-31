@@ -9,11 +9,11 @@ struct KeyboardMetrics {
     var insets: UIEdgeInsets
     /// 候选栏上方的拼音选择行，只有 9 键使用。
     var pinyinHeight: CGFloat = 0
-    /// 底行四个按键各占的列数：换页、语言、空格、回车。
+    /// 底行三个按键各占的列数：换页、空格、回车。
     var bottomColumns: [CGFloat]
 
     var isLandscape: Bool { rowHeight < 40 }
-    var totalHeight: CGFloat { pinyinRowHeight + candidateHeaderHeight + keysHeight }
+    var totalHeight: CGFloat { pinyinHeight + candidateHeight + keysHeight }
     var keysHeight: CGFloat { insets.top + rowHeight * 4 + rowGap * 3 + insets.bottom }
 
     /// 两个系统给扩展的底边位置相同（iPhone 18 Pro 上为 799pt），但 iOS 27 的原生按键比 iOS 26 低 7pt，
@@ -22,29 +22,24 @@ struct KeyboardMetrics {
         if #available(iOS 27, *) { value - 7 } else { value }
     }
 
-    /// 候选栏第一行的高度。系统在键盘上方多留空白时，第一行相应变矮，见 `HostPadding`。
-    var candidateHeaderHeight: CGFloat { candidateHeight - (pinyinHeight > 0 ? 0 : hostPadding) }
-    var pinyinRowHeight: CGFloat { max(0, pinyinHeight - hostPadding) }
-    var hostPadding: CGFloat = 0
-
     /// 取自 iOS 27.2 原生拼音 26 键（iPhone 18 Pro，宽 402pt）的采集结果。
     static let portrait = KeyboardMetrics(
         candidateHeight: 45, rowHeight: 43, columnGap: 6, rowGap: 11,
         insets: UIEdgeInsets(top: 8, left: 20.0 / 3, bottom: bottomInset(3), right: 20.0 / 3),
-        bottomColumns: [1.25, 1.25, 5, 2.5]
+        bottomColumns: [2.5, 5, 2.5]
     )
     /// 取自同一设备的原生 9 键。键帽比 26 键高 4pt，间隙小 4pt。
     static let ninePortrait = KeyboardMetrics(
         candidateHeight: 45, rowHeight: 47, columnGap: 6, rowGap: 7,
         insets: UIEdgeInsets(top: 10, left: 23.0 / 3, bottom: bottomInset(4), right: 22.0 / 3),
-        pinyinHeight: 38, bottomColumns: [1.25, 1.25, 5, 2.5]
+        pinyinHeight: 38, bottomColumns: [2.5, 5, 2.5]
     )
 
     /// 取自同一设备的横屏采集结果，键盘内容宽 724pt。
     static let landscape = KeyboardMetrics(
         candidateHeight: 44, rowHeight: 32, columnGap: 6, rowGap: 8,
         insets: UIEdgeInsets(top: 6, left: 4, bottom: 19, right: 4),
-        bottomColumns: [1, 1, 6, 2]
+        bottomColumns: [2, 6, 2]
     )
 }
 
@@ -52,7 +47,6 @@ struct KeyboardMetrics {
 struct KeyboardLayout {
     var layout: KeyboardSettings.Layout
     var page: KeyboardPage
-    var isEnglish: Bool
     var isShifted: Bool
     var isComposing = false
     var returnKey: Key
@@ -69,22 +63,15 @@ struct KeyboardLayout {
     }
 
     private var numberRows: [[String]] {
-        isEnglish
-            ? [chars("1234567890"), chars("-/:;()$&@\""), chars(".,?!'")]
-            : [chars("1234567890"), chars("-/：；（）¥@“”"), chars("。，、？！.")]
+        [chars("1234567890"), chars("-/：；（）¥@“”"), chars("。，、？！.")]
     }
 
     private var symbolRows: [[String]] {
-        isEnglish
-            ? [chars("[]{}#%^*+="), chars("_\\|~<>€£¥•"), chars(".,?!'")]
-            : [chars("【】｛｝#%^*+="), chars("_—\\｜～《》$&·"), ["…", "，", "^_^", "？", "！", "'"]]
+        [chars("【】｛｝#%^*+="), chars("_—\\｜～《》$&·"), ["…", "，", "^_^", "？", "！", "'"]]
     }
 
     private var backspace: Key { Key(action: .backspace, face: .symbol("delete.left"), role: .function, spokenName: "删除") }
-    private var space: Key { Key(action: .space, face: .text(""), spokenName: "空格", badge: isEnglish ? "A" : "拼") }
-    private var language: Key {
-        Key(action: .toggleLanguage, face: .text(isEnglish ? "中" : "英"), role: .function, spokenName: isEnglish ? "切换到中文" : "切换到英文")
-    }
+    private var space: Key { Key(action: .space, face: .text(""), spokenName: "空格", badge: "拼") }
 
     // MARK: 26 键
 
@@ -107,9 +94,9 @@ struct KeyboardLayout {
     }
 
     private func symbolKeys(_ rows: [[String]], switchTo: Key) -> [PlacedKey] {
-        // 中文第三行有 6 个标点，英文有 5 个，原生分别占 1.2 列和 1.4 列。
-        let keyWidth = span(rows[2].count == 6 ? 1.2 : 1.4)
-        let back = Key(action: .page(.letters), face: .text(isEnglish ? "ABC" : "拼音"), role: .function, spokenName: "字母")
+        // 第三行有 6 个标点，原生每个占 1.2 列。
+        let keyWidth = span(1.2)
+        let back = Key(action: .page(.letters), face: .text("拼音"), role: .function, spokenName: "字母")
         return centered(rows[0], row: 0) + centered(rows[1], row: 1)
             + flanked(rows[2], row: 2, left: switchTo, keyWidth: keyWidth)
             + bottomRow(pageKey: back)
@@ -134,7 +121,7 @@ struct KeyboardLayout {
     private func bottomRow(pageKey: Key) -> [PlacedKey] {
         var x = metrics.insets.left
         var result: [PlacedKey] = []
-        for (key, columns) in zip([pageKey, language, space, returnKey], metrics.bottomColumns) {
+        for (key, columns) in zip([pageKey, space, returnKey], metrics.bottomColumns) {
             let keyWidth = span(columns)
             result.append(place(key, x: x, width: keyWidth, row: 3))
             x += keyWidth + metrics.columnGap
@@ -145,7 +132,7 @@ struct KeyboardLayout {
     // MARK: 9 键
 
     /// 符号页沿用 26 键布局，其余页面在中文 9 键下使用五列布局。
-    var usesNineKeys: Bool { layout == .nine && !isEnglish && page != .symbols }
+    var usesNineKeys: Bool { layout == .nine && page != .symbols }
 
     private func nineKeys() -> [PlacedKey] {
         let groups = ["ABC", "DEF", "GHI", "JKL", "MNO", "PQRS", "TUV", "WXYZ"]
@@ -185,7 +172,7 @@ struct KeyboardLayout {
         [
             cell(backspace, 4, 0),
             cell(Key(action: .page(.symbols), face: .text("#@¥"), role: .function, spokenName: "符号"), 0, 1),
-            cell(Key(action: .toggleLanguage, face: .text("ABC"), role: .function, spokenName: "切换到英文", isCompact: true), 0, 2),
+            cell(Key(action: .nextKeyboard, face: .text("ABC"), role: .function, spokenName: "切换键盘", isCompact: true), 0, 2),
             // 扩展无法调出系统的表情键盘，这个位置放清空输入。
             cell(Key(action: .clear, face: .text("重输"), role: .function), 0, 3),
             cell(isComposing ? Key(action: .enter, face: .text("确认"), role: .function) : returnKey, 4, 2, rows: 2),

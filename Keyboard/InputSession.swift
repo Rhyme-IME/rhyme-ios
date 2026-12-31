@@ -68,6 +68,8 @@ final class InputSession {
 
     func send(_ key: Int32, fallback: Fallback) {
         queue.async { [self] in
+            // 联想词只能点选。不先收起，空格和 9 键的数字会被万象当成选词，退格只会关掉联想。
+            if engine.isPredicting { engine.clear() }
             if isNine, key == Key.backspace,
                let digits = NinePinyin.revertingLetters(input: engine.input, preedit: engine.state.preedit) {
                 engine.input = digits
@@ -94,10 +96,30 @@ final class InputSession {
 
     func select(_ index: Int) {
         queue.async { [self] in
-            engine.select(index)
-            publish()
+            if engine.state.isComposing || index < engine.candidates(limit: Self.initialCandidates).count {
+                engine.select(index)
+                publish()
+            } else {
+                let words = idleCandidates()
+                guard words.indices.contains(index) else { return }
+                engine.clear()
+                publish(fallback: .insert(words[index].text))
+            }
         }
     }
+
+    /// 没有输入时的候选：先是联想词，后面补常用字词，与原生键盘一样始终有内容。
+    private func idleCandidates() -> [RimeCandidateItem] {
+        let predicted = engine.candidates(limit: Self.initialCandidates)
+        let known = Set(predicted.map(\.text))
+        return predicted + Self.commonWords.filter { !known.contains($0) }.map { RimeCandidateItem(text: $0, comment: "") }
+    }
+
+    private static let commonWords = [
+        "我", "你", "不", "这", "有", "没", "怎么", "还", "在", "是", "好", "他", "那", "就", "都", "一",
+        "也", "可以", "什么", "今天", "我们", "现在", "要", "去", "来", "想", "知道", "看", "说", "给",
+        "没有", "谢谢", "明天", "因为", "如果", "但是", "然后", "已经", "可能", "应该",
+    ]
 
     /// 9 键选定一个音节，只保留读音相符的候选。
     func choosePinyin(_ syllable: String) {
@@ -114,24 +136,16 @@ final class InputSession {
         }
     }
 
-    func setASCIIMode(_ enabled: Bool) {
-        queue.async { [self] in
-            engine.clear()
-            engine.setOption("ascii_mode", enabled)
-            publish()
-        }
-    }
-
     func loadCandidates(from start: Int, limit: Int, completion: @escaping ([RimeCandidateItem]) -> Void) {
         queue.async { [self] in
-            let items = engine.candidates(from: start, limit: limit)
+            let items = engine.state.isComposing ? engine.candidates(from: start, limit: limit) : []
             DispatchQueue.main.async { completion(items) }
         }
     }
 
     private func publish(fallback: Fallback = .none) {
         var update = Update(commit: engine.takeCommit(), fallback: fallback, state: engine.state)
-        update.candidates = engine.candidates(limit: Self.initialCandidates)
+        update.candidates = update.state.isComposing ? engine.candidates(limit: Self.initialCandidates) : idleCandidates()
         if isNine, update.state.isComposing {
             update.pinyin = NinePinyin.choices(input: engine.input, preedit: update.state.preedit)
         }

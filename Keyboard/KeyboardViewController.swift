@@ -5,7 +5,6 @@ final class KeyboardViewController: UIInputViewController {
     private var session: InputSession?
     private var settings = KeyboardSettings()
     private var page = KeyboardPage.letters
-    private var isEnglish = false
     private var isShifted = false
     private var hasMarkedText = false
     private var isComposing = false
@@ -19,10 +18,6 @@ final class KeyboardViewController: UIInputViewController {
     private let message = UILabel()
     private let content = UIView()
     private var height: NSLayoutConstraint?
-    /// 切换键盘时系统会重建控制器，所以保存在进程内。
-    private static var hostPadding = HostPadding()
-    private static weak var current: KeyboardViewController?
-    private var isCurrent: Bool { Self.current === self }
     private var isVisible = false
     private lazy var haptics = UIImpactFeedbackGenerator(style: .light, view: view)
 
@@ -75,30 +70,27 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        Self.current = self
         isVisible = true
-        Self.hostPadding.appear(height: view.bounds.height)
         log("appear")
         updateHeight()
         startSession()
     }
 
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        // 系统在窗口上装有屏幕边缘手势，会推迟甚至吞掉靠边按键的触摸。
+        view.window?.gestureRecognizers?.forEach { $0.delaysTouchesBegan = false }
+    }
+
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         isVisible = false
-        // 收起键盘时，视图脱离窗口后还会再收到一次；切换键盘和退到后台时不会。
-        if isCurrent {
-            if view.window == nil { Self.hostPadding.dismiss() } else { Self.hostPadding.disappear() }
-        }
         log("disappear")
         stopSession()
     }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        if isVisible && isCurrent {
-            Self.hostPadding.layout(size: view.bounds.size, own: metrics.totalHeight)
-        }
         log("layout")
         updateHeight()
         let metrics = metrics
@@ -106,13 +98,12 @@ final class KeyboardViewController: UIInputViewController {
         let side = metrics.isLandscape && view.safeAreaInsets.left > 0 ? view.safeAreaInsets.left + 13 : 0
         let width = view.bounds.width - side * 2
         candidateBar.rowHeight = metrics.candidateHeight
-        candidateBar.headerHeight = metrics.candidateHeaderHeight
-        let top = metrics.pinyinRowHeight
+        let top = metrics.pinyinHeight
         pinyinBar.isHidden = top == 0
         pinyinBar.frame = CGRect(x: side, y: 0, width: width, height: top)
-        candidateBar.frame = CGRect(x: side, y: top, width: width, height: candidateBar.isExpanded ? metrics.totalHeight - top : metrics.candidateHeaderHeight)
-        message.frame = CGRect(x: 12, y: top, width: view.bounds.width - 24, height: metrics.candidateHeaderHeight)
-        keysView.frame = CGRect(x: side, y: top + metrics.candidateHeaderHeight, width: width, height: metrics.keysHeight)
+        candidateBar.frame = CGRect(x: side, y: top, width: width, height: candidateBar.isExpanded ? metrics.totalHeight - top : metrics.candidateHeight)
+        message.frame = CGRect(x: 12, y: top, width: view.bounds.width - 24, height: metrics.candidateHeight)
+        keysView.frame = CGRect(x: side, y: top + metrics.candidateHeight, width: width, height: metrics.keysHeight)
         reloadKeys()
     }
 
@@ -132,9 +123,11 @@ final class KeyboardViewController: UIInputViewController {
     /// 键盘高度由系统和扩展共同决定，出错时只能从日志里看到变化过程。
     private func log(_ event: String) {
         #if DEBUG
+        // 末行键帽比原生短约 4pt，需要知道是哪一层裁掉了超出底边的部分。
+        let clipping = sequence(first: view as UIView, next: \.superview)
+            .map { "\(type(of: $0)):\($0.bounds.height):\($0.clipsToBounds)" }.joined(separator: " ")
         Logger(subsystem: "dev.sor85.rime", category: "layout").notice("""
-            \(event, privacy: .public) 高 \(self.view.bounds.height) 目标 \(self.metrics.totalHeight) 留白 \(Self.hostPadding.value) \
-            安全区 \(self.view.safeAreaInsets.top) 收起后切换过 App \(Self.hostPadding.didSwitchAppWhileDismissed)
+            \(event, privacy: .public) 高 \(self.view.bounds.height) 目标 \(self.metrics.totalHeight) 裁切 \(clipping, privacy: .public)
             """)
         #endif
     }
@@ -152,8 +145,7 @@ final class KeyboardViewController: UIInputViewController {
 
     private var metrics: KeyboardMetrics {
         if view.window?.windowScene?.effectiveGeometry.interfaceOrientation.isLandscape == true { return .landscape }
-        var metrics: KeyboardMetrics = settings.layout == .nine && !isEnglish && page != .symbols ? .ninePortrait : .portrait
-        metrics.hostPadding = Self.hostPadding.value
+        var metrics: KeyboardMetrics = settings.layout == .nine && page != .symbols ? .ninePortrait : .portrait
         // 有主屏幕按钮的机型，键盘下方没有系统的地球键区域，末行要与屏幕底边留出距离。
         if needsInputModeSwitchKey { metrics.insets.bottom = 3 }
         return metrics
@@ -180,13 +172,10 @@ final class KeyboardViewController: UIInputViewController {
         self.session = session
         if settings.haptics { haptics.prepare() }
         session.start(schema: settings.layout.schema)
-        if isEnglish { session.setASCIIMode(true) }
         relayout()
     }
 
     @objc private func returnToForeground() {
-        // iOS 27 返回前台时会重建控制器，通知到达时新旧控制器都不可见，所以留白不能等到可见时才记录。
-        Self.hostPadding.returnToForeground()
         log("foreground")
         // 不可见的控制器可能是切换键盘后还没有释放的旧控制器，不能再占用引擎。
         guard isVisible else { return }
@@ -201,7 +190,7 @@ final class KeyboardViewController: UIInputViewController {
         isComposing = false
         pinyin = []
         pinyinBar.show([])
-        candidateBar.show([])
+        candidateBar.show([], highlightsFirst: false)
         setCandidatesExpanded(false)
     }
 
@@ -235,8 +224,8 @@ final class KeyboardViewController: UIInputViewController {
             isComposing = update.state.isComposing
             reloadKeys()
         }
-        candidateBar.show(update.candidates)
-        if update.candidates.isEmpty { setCandidatesExpanded(false) }
+        candidateBar.show(update.candidates, highlightsFirst: update.state.isComposing)
+        if !update.state.isComposing { setCandidatesExpanded(false) }
     }
 
     private func clearMarkedText() {
@@ -265,7 +254,7 @@ final class KeyboardViewController: UIInputViewController {
             if let first = pinyin.first { session?.choosePinyin(first) }
         case .character(let text):
             // 数字和符号页直接上屏，否则组字时数字会被引擎当成选词或声调。
-            if page == .letters, !isEnglish, let character = text.first {
+            if page == .letters, let character = text.first {
                 session?.send(character)
             } else {
                 session?.insert(text)
@@ -289,12 +278,8 @@ final class KeyboardViewController: UIInputViewController {
             self.page = page
             isShifted = false
             relayout()
-        case .toggleLanguage:
-            isEnglish.toggle()
-            isShifted = false
-            page = .letters
-            session?.setASCIIMode(isEnglish)
-            relayout()
+        case .nextKeyboard:
+            advanceToNextInputMode()
         }
     }
 
@@ -308,7 +293,7 @@ final class KeyboardViewController: UIInputViewController {
     private func reloadKeys() {
         guard keysView.bounds.width > 0 else { return }
         keysView.show(KeyboardLayout(
-            layout: settings.layout, page: page, isEnglish: isEnglish, isShifted: isShifted,
+            layout: settings.layout, page: page, isShifted: isShifted,
             isComposing: isComposing, returnKey: returnKey, metrics: metrics, width: keysView.bounds.width
         ).keys())
     }

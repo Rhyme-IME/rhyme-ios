@@ -14,7 +14,8 @@ enum KeyAction: Equatable {
     case enter
     case clear
     case page(KeyboardPage)
-    case toggleLanguage
+    /// 切换到下一个系统键盘，与地球键相同。
+    case nextKeyboard
     /// 直接上屏一段文字，不经过引擎。
     case text(String)
     /// 9 键的标点键，连续点按时依次替换为下一个标点。
@@ -166,14 +167,15 @@ struct KeyStyle {
         if key.role == .input {
             if let special = Self.punctuation[text] { return special }
             let isLowercase = text.count == 1 && text.first!.isLowercase
-            return TextMetrics(size: isLowercase ? 24.8 : 23, baseline: isLowercase ? 27.8 : 28, dx: 0.1)
+            // 小写字母取自 iOS 27 真机截图，比模拟器低约 1.7pt。
+            return TextMetrics(size: isLowercase ? 24.8 : 23, baseline: isLowercase ? 29.5 : 28, dx: isLowercase ? -0.2 : 0.1)
         }
         switch text {
         case "拼音": return TextMetrics(size: 14, baseline: 26.67, dx: 0.4)
         case "#+=": return TextMetrics(size: 13, baseline: 25)
         // 符号页第三行的“123”比字母页底部的小。
         case "123" where key.action == .page(.numbers) && key.isCompact: return TextMetrics(size: 16, baseline: 26.67, dx: -0.2, kern: -0.25)
-        case "123", "ABC": return TextMetrics(size: 18.75, baseline: 26.75, dx: 0.6, kern: -0.5)
+        case "123", "ABC": return TextMetrics(size: 19, baseline: 26.67, dx: 0.4)
         default: return TextMetrics(size: 18, baseline: 27)
         }
     }

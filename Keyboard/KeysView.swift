@@ -80,7 +80,8 @@ final class KeysView: UIView {
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard cursor == nil else { return }
-        for touch in touches {
+        // Set 没有顺序，同一批到达的触摸要按时间先后处理。
+        for touch in touches.sorted(by: { $0.timestamp < $1.timestamp }) {
             guard let index = nearestKey(to: touch.location(in: self)) else { continue }
             // 快速打字时下一指常在上一指抬起前按下，先让上一个键生效，保证顺序。
             finishPending()
@@ -120,7 +121,11 @@ final class KeysView: UIView {
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
-        touches.forEach { release($0) }
+        // 快速打字时系统可能把触摸判成手势而取消。手指确实按下过，字符键照常生效，否则会漏字母。
+        for touch in touches {
+            guard let state = release(touch), !state.fired, window != nil, isInput(state.index) else { continue }
+            onAction(keys[state.index].key.action)
+        }
     }
 
     private func press(_ touch: UITouch, _ index: Int) {
@@ -314,7 +319,7 @@ private final class KeyView: UIView {
         icon.contentMode = .center
         icon.preferredSymbolConfiguration = style.symbolConfiguration
         addSubview(label)
-        badge.font = .systemFont(ofSize: 14)
+        badge.font = .systemFont(ofSize: 13.5)
         badge.textColor = style.badgeForeground
         addSubview(icon)
         addSubview(badge)
@@ -331,7 +336,7 @@ private final class KeyView: UIView {
         label.frame = bounds
         label.origin = CGPoint(x: full.midX + metrics.dx, y: full.midY + (metrics.baseline - reference / 2) * scale)
         let size = badge.intrinsicContentSize
-        badge.frame = CGRect(x: bounds.maxX - 5 - size.width, y: bounds.maxY - 2.5 - size.height, width: size.width, height: size.height)
+        badge.frame = CGRect(x: bounds.maxX - 5 - size.width, y: full.maxY - 7 - badge.font.ascender, width: size.width, height: size.height)
         icon.frame = full
     }
 
