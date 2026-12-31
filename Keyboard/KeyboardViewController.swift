@@ -19,12 +19,16 @@ final class KeyboardViewController: UIInputViewController {
     private let content = UIView()
     private var height: NSLayoutConstraint?
     private var isVisible = false
+    private var trackpad: TrackpadGesture?
+    /// 本进程里还没释放的控制器，用来判断前后台通知属于哪一个。
+    private static let controllers = NSHashTable<KeyboardViewController>.weakObjects()
     private lazy var haptics = UIImpactFeedbackGenerator(style: .light, view: view)
 
     // MARK: 生命周期
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        Self.controllers.add(self)
         message.font = .systemFont(ofSize: 14)
         message.textColor = .secondaryLabel
         message.textAlignment = .center
@@ -44,7 +48,7 @@ final class KeyboardViewController: UIInputViewController {
         pinyinBar.onSelect = { [weak self] in self?.session?.choosePinyin($0) }
 
         keysView.onAction = { [weak self] in self?.perform($0) }
-        keysView.onMoveCursor = { [weak self] in self?.textDocumentProxy.adjustTextPosition(byCharacterOffset: $0) }
+        keysView.onCursor = { [weak self] in self?.moveCursor($0) }
         keysView.onCursorModeChange = { [weak self] in
             self?.candidateBar.isHidden = $0
             self?.pinyinBar.isHidden = $0
@@ -65,8 +69,8 @@ final class KeyboardViewController: UIInputViewController {
         }
 
         let center = NotificationCenter.default
-        center.addObserver(self, selector: #selector(stopSession), name: .NSExtensionHostDidEnterBackground, object: nil)
-        center.addObserver(self, selector: #selector(returnToForeground), name: .NSExtensionHostWillEnterForeground, object: nil)
+        center.addObserver(self, selector: #selector(hostDidEnterBackground(_:)), name: .NSExtensionHostDidEnterBackground, object: nil)
+        center.addObserver(self, selector: #selector(hostWillEnterForeground(_:)), name: .NSExtensionHostWillEnterForeground, object: nil)
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -139,6 +143,12 @@ final class KeyboardViewController: UIInputViewController {
     override func textDidChange(_ textInput: (any UITextInput)?) {
         super.textDidChange(textInput)
         reloadKeys()
+        refreshCursor()
+    }
+
+    override func selectionDidChange(_ textInput: (any UITextInput)?) {
+        super.selectionDidChange(textInput)
+        refreshCursor()
     }
 
     private var metrics: KeyboardMetrics {
@@ -151,7 +161,7 @@ final class KeyboardViewController: UIInputViewController {
 
     // MARK: 引擎
 
-    @objc private func startSession() {
+    private func startSession() {
         guard session == nil else { return }
         var storage = Storage.current()
         settings = .load(from: storage)
@@ -173,14 +183,26 @@ final class KeyboardViewController: UIInputViewController {
         relayout()
     }
 
-    @objc private func returnToForeground() {
-        log("foreground")
+    /// 多个 App 的键盘可能共用一个扩展进程，会互相收到对方的前后台通知。
+    /// 认不出来源时按自己的处理：漏掉退到后台的通知，会在挂起时仍持有词库文件锁。
+    private func isFromOtherHost(_ notification: Notification) -> Bool {
+        guard let context = notification.object as? NSExtensionContext, context !== extensionContext else { return false }
+        return Self.controllers.allObjects.contains { $0 !== self && $0.extensionContext === context }
+    }
+
+    @objc private func hostWillEnterForeground(_ notification: Notification) {
+        log("foreground 其他 App：\(isFromOtherHost(notification))")
         // 不可见的控制器可能是切换键盘后还没有释放的旧控制器，不能再占用引擎。
-        guard isVisible else { return }
+        guard !isFromOtherHost(notification), isVisible else { return }
         startSession()
     }
 
-    @objc private func stopSession() {
+    @objc private func hostDidEnterBackground(_ notification: Notification) {
+        log("background 其他 App：\(isFromOtherHost(notification))")
+        if !isFromOtherHost(notification) { stopSession() }
+    }
+
+    private func stopSession() {
         guard let session else { return }
         self.session = nil
         session.stop()
@@ -238,6 +260,8 @@ final class KeyboardViewController: UIInputViewController {
     private static let punctuation = ["，", "。", "？", "！"]
 
     private func perform(_ action: KeyAction) {
+        // 回到前台的通知可能没有送达。按键能按下就说明键盘正在使用，这时必须有会话。
+        startSession()
         let previousPunctuation = lastPunctuation
         lastPunctuation = nil
         switch action {
@@ -279,6 +303,43 @@ final class KeyboardViewController: UIInputViewController {
         case .nextKeyboard:
             advanceToNextInputMode()
         }
+    }
+
+    // MARK: 光标
+
+    private func moveCursor(_ event: KeysView.CursorEvent) {
+        switch event {
+        case .began(let point, let time):
+            let font = UIFont.preferredFont(forTextStyle: .body)
+            var widths: [Character: CGFloat] = [:]
+            trackpad = TrackpadGesture(
+                at: point, time: time, keyboardWidth: view.bounds.width, lineHeight: font.lineHeight, context: context
+            ) { character in
+                if let width = widths[character] { return width }
+                let width = character.isNewline ? 0 : (String(character) as NSString).size(withAttributes: [.font: font]).width
+                widths[character] = width
+                return width
+            }
+        case .moved(let point, let time):
+            adjustCursor(trackpad?.move(to: point, time: time, context: context))
+        case .ended(let time):
+            let offset = trackpad?.end(time: time)
+            trackpad = nil
+            adjustCursor(offset)
+        }
+    }
+
+    /// 宿主 App 移动光标后才会给出后面的文字。
+    private func refreshCursor() {
+        adjustCursor(trackpad?.refresh(time: ProcessInfo.processInfo.systemUptime, context: context))
+    }
+
+    private func adjustCursor(_ offset: Int?) {
+        if let offset, offset != 0 { textDocumentProxy.adjustTextPosition(byCharacterOffset: offset) }
+    }
+
+    private func context() -> (before: String, after: String) {
+        (textDocumentProxy.documentContextBeforeInput ?? "", textDocumentProxy.documentContextAfterInput ?? "")
     }
 
     /// 9 键与其他页面的高度不同，换页时要连同键盘高度一起更新。

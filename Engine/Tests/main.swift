@@ -223,6 +223,93 @@ func testPrediction() throws {
     engine.close()
 }
 
+/// 切换 App 后旧键盘可能抢走引擎，用户正在使用的键盘仍要能输入中文。
+func testSessionHandover() {
+    let storage = Storage(sharedSupport: shared, root: work.appending(component: "session"), isShared: true)
+    let old = InputSession(storage: storage), new = InputSession(storage: storage)
+    var last = InputSession.Update(), letters = ""
+    new.onUpdate = {
+        last = $0
+        if case .insert(let text) = $0.fallback { letters += text }
+    }
+    // 重新打开引擎的耗时取决于机器，等到五个字母都处理完为止。
+    func run() {
+        last = .init()
+        let deadline = Date().addingTimeInterval(20)
+        while last.state.preedit != "ni hao", letters.count < 5, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+    }
+    new.start(schema: "wanxiang")
+    old.start(schema: "wanxiang")
+    for key in "nihao" { new.send(key) }
+    run()
+    check("引擎被抢走后仍能输入中文", last.candidates.first?.text == "你好" && letters.isEmpty, "\(last.candidates.first?.text ?? "无") \(letters)")
+    new.clear()
+    old.start(schema: "wanxiang")
+    old.stop()
+    for key in "nihao" { new.send(key) }
+    run()
+    check("旧键盘停止后仍能输入中文", last.candidates.first?.text == "你好" && letters.isEmpty, "\(last.candidates.first?.text ?? "无") \(letters)")
+    new.stop()
+}
+
+/// 词库被其他进程占用时仍能打字，且不能动到原来的词库。
+func testBusyDictionary() throws {
+    let user = work.appending(component: "busy")
+    let engine = RimeEngine(sharedDirectory: shared, userDirectory: user)
+    try engine.open(schema: "wanxiang")
+    for _ in 0..<3 {
+        guard let index = type(engine, "shishi").firstIndex(of: "逝世") else { break }
+        engine.select(index)
+        _ = engine.takeCommit()
+    }
+    engine.close()
+    // flock 按打开的文件计算，同一进程里另外打开一次等同于其他进程占用。
+    let other = Darwin.open(user.appending(component: ".rime-ios.lock").path, O_RDWR)
+    check("模拟其他进程占用词库", other >= 0 && flock(other, LOCK_EX | LOCK_NB) == 0)
+    try engine.open(schema: "wanxiang")
+    check("词库被占用时仍能打字", type(engine, "nihao").first == "你好")
+    engine.close()
+    do {
+        try engine.syncUserDictionaries(in: work.appending(component: "busy-sync"))
+        check("词库被占用时不同步", false)
+    } catch { check("词库被占用时不同步", error is RimeEngine.Failure) }
+    Darwin.close(other)
+    try engine.open(schema: "wanxiang")
+    check("占用结束后个人词频仍在", type(engine, "shishi").first == "逝世", "\(type(engine, "shishi").prefix(3))")
+    engine.close()
+    check("没有把词库当成损坏", !FileManager.default.fileExists(atPath: user.appending(component: "wanxiang.userdb.old").path))
+}
+
+/// 模拟一个输入框，手指在空格上滑动时光标应连续移动，并能换行。
+func testTrackpad() {
+    func drag(_ text: String, from cursor: Int, by delta: CGVector) -> Int {
+        let units = Array(text.utf16)
+        var cursor = cursor
+        func context() -> (before: String, after: String) {
+            (String(decoding: units[..<cursor], as: UTF16.self), String(decoding: units[cursor...], as: UTF16.self))
+        }
+        func apply(_ offset: Int) { cursor = min(max(0, cursor + offset), units.count) }
+        var gesture = TrackpadGesture(at: .zero, time: 0, keyboardWidth: 402, lineHeight: 20, context: context) {
+            $0.isNewline ? 0 : $0.isASCII ? 9 : 17
+        }
+        // 每 0.05 秒移动 1pt，速度 20pt/s，不触发加速。
+        let steps = Int(max(abs(delta.dx), abs(delta.dy)))
+        for step in 1...steps {
+            let share = CGFloat(step) / CGFloat(steps)
+            apply(gesture.move(to: CGPoint(x: delta.dx * share, y: delta.dy * share), time: Double(step) * 0.05, context: context))
+        }
+        apply(gesture.end(time: Double(steps) * 0.05 + 1))
+        return cursor
+    }
+    let line = "今天天气很好我们出去玩"
+    check("慢速左滑按字宽移动", drag(line, from: 11, by: CGVector(dx: -51, dy: 0)) == 8, "\(drag(line, from: 11, by: CGVector(dx: -51, dy: 0)))")
+    check("不足半个字宽时不移动", drag(line, from: 5, by: CGVector(dx: 7, dy: 0)) == 5)
+    check("上滑到上一行同一列", drag(line + "\n" + line, from: 17, by: CGVector(dx: 0, dy: -20)) == 5, "\(drag(line + "\n" + line, from: 17, by: CGVector(dx: 0, dy: -20)))")
+    let long = String(repeating: "字", count: 60)
+    check("自动换行的中文也能上下移动", drag(long, from: 30, by: CGVector(dx: 0, dy: -20)) == 9, "\(drag(long, from: 30, by: CGVector(dx: 0, dy: -20)))")
+    check("表情一步越过", drag("好👍🏽好", from: 1, by: CGVector(dx: 17, dy: 0)) == 5, "\(drag("好👍🏽好", from: 1, by: CGVector(dx: 17, dy: 0)))")
+}
+
 do {
     switch arguments[1] {
     case "prebuild": try prebuild()
@@ -232,6 +319,9 @@ do {
         try testNinePinyin()
         try testHandover()
         try testPrediction()
+        testSessionHandover()
+        try testBusyDictionary()
+        testTrackpad()
     default: fatalError("未知命令：\(arguments[1])")
     }
 } catch {

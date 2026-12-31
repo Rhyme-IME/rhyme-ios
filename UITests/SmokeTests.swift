@@ -43,6 +43,56 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(settings.wait(for: .runningForeground, timeout: 20), "没有打开系统设置")
     }
 
+    /// 开着键盘切换 App 后仍要能输入中文，并检查长按空格移动光标、点按空白处收起键盘。
+    func testSwitchingAppsAndCursor() throws {
+        let app = XCUIApplication()
+        app.launch()
+        XCTAssertTrue(app.buttons["打开系统设置"].waitForExistence(timeout: 20), "App 没有启动")
+        try enableKeyboard(from: app)
+        element(app, "拼音 26 键").tap()
+        let field = element(app, "trial")
+        field.tap()
+        switchToRime(app)
+        let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+        settings.terminate()
+        for round in 1...4 {
+            // 让另一个 App 也弹出 Rime，两边的键盘会争用引擎。
+            settings.activate()
+            let search = settings.searchFields.firstMatch
+            if search.waitForExistence(timeout: 10), search.isHittable { search.tap() }
+            settle()
+            record(settings, "switch-\(round)-other")
+            app.activate()
+            if round.isMultiple(of: 2) { settle() }
+            if !isKeyboardShown(app) { field.tap() }
+            XCTAssertTrue(element(app, "n").waitForExistence(timeout: 20), "第 \(round) 次切换后没有键盘")
+            for key in ["n", "i", "h", "a", "o"] { element(app, key).tap() }
+            let candidate = element(app, "你好")
+            let appeared = candidate.waitForExistence(timeout: 15)
+            record(app, "switch-\(round)-typed")
+            XCTAssertTrue(appeared, "第 \(round) 次切换 App 后不能输入中文，输入框内容：\(String(describing: field.value))")
+            candidate.tap()
+        }
+        let text = String(repeating: "你好", count: 4)
+        let committed = expectation(for: NSPredicate(format: "value == %@", text), evaluatedWith: field)
+        XCTAssertEqual(XCTWaiter.wait(for: [committed], timeout: 10), .completed, "输入框内容：\(String(describing: field.value))")
+
+        // 左移约一个字宽，再删除时删掉的应是倒数第二个字。
+        let start = element(app, "空格").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.8, thenDragTo: start.withOffset(CGVector(dx: -15, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.5)
+        settle()
+        element(app, "删除").tap()
+        settle()
+        record(app, "cursor")
+        XCTAssertEqual(field.value as? String, "你好你好你好好", "长按空格左滑后光标位置不对")
+
+        app.staticTexts["启用键盘"].firstMatch.tap()
+        settle()
+        record(app, "tap-blank")
+        XCTAssertFalse(isKeyboardShown(app), "点按空白处没有收起键盘")
+        XCTAssertEqual(field.value as? String, "你好你好你好好", "收起键盘后内容变了")
+    }
+
     /// 按键之间的空隙和键盘边缘也要能触发按键。系统会丢掉落在扩展透明像素上的触摸，只有真正点按才能发现。
     func testTypesInGaps() throws {
         let app = XCUIApplication()

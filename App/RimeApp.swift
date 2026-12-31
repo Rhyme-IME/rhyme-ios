@@ -19,6 +19,7 @@ struct RimeApp: App {
             NavigationStack {
                 SettingsView(storage: storage)
             }
+            .dismissesKeyboardOnTap()
             .environment(sync)
             .environment(model)
             .task {

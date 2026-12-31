@@ -39,6 +39,8 @@ final class InputSession {
     private var queue: DispatchQueue { Self.queue }
     private let engine: RimeEngine
     private var isNine = false
+    /// 正在使用的方案，停止后为空。只在队列上访问。
+    private var schema: String?
 
     init(storage: Storage) {
         engine = RimeEngine(sharedDirectory: storage.sharedSupport, userDirectory: storage.user)
@@ -51,23 +53,40 @@ final class InputSession {
 
     func start(schema: String) {
         queue.async { [self] in
-            do {
-                try engine.open(schema: schema)
-                isNine = schema == KeyboardSettings.Layout.nine.schema
-                publish()
-            } catch {
-                DispatchQueue.main.async { self.onFailure(error) }
-            }
+            self.schema = schema
+            isNine = schema == KeyboardSettings.Layout.nine.schema
+            if open() { publish() }
         }
+    }
+
+    private func open() -> Bool {
+        guard let schema else { return false }
+        do {
+            try engine.open(schema: schema)
+            return true
+        } catch {
+            DispatchQueue.main.async { self.onFailure(error) }
+            return false
+        }
+    }
+
+    /// 切换 App 时，另一个键盘控制器可能抢先打开引擎，本会话的引擎随之关闭。
+    /// 用户正在哪个键盘上操作，引擎就归哪个，否则按键会被当成引擎不处理而直接上屏字母。
+    private func reclaim() {
+        if !engine.isOpen { _ = open() }
     }
 
     /// 同步等待引擎关闭：扩展随时可能被挂起，挂起时不能还持有词库文件锁。
     func stop() {
-        queue.sync { engine.close() }
+        queue.sync {
+            schema = nil
+            engine.close()
+        }
     }
 
     func send(_ key: Int32, fallback: Fallback) {
         queue.async { [self] in
+            reclaim()
             // 联想词只能点选。不先收起，空格和 9 键的数字会被万象当成选词，退格只会关掉联想。
             if engine.isPredicting { engine.clear() }
             if isNine, key == Key.backspace,
@@ -96,6 +115,11 @@ final class InputSession {
 
     func select(_ index: Int) {
         queue.async { [self] in
+            // 引擎被抢走后，屏幕上的候选已经失效，只刷新，不按序号选词。
+            guard engine.isOpen else {
+                if open() { publish() }
+                return
+            }
             if engine.state.isComposing || index < engine.candidates(limit: Self.initialCandidates).count {
                 engine.select(index)
                 publish()

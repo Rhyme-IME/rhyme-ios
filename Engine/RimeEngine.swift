@@ -21,6 +21,7 @@ struct RimeState: Equatable {
 final class RimeEngine {
     enum Failure: Error, LocalizedError {
         case cannotStart
+        case busy
         case schemaUnavailable(String)
         case deployFailed
         case syncFailed
@@ -29,6 +30,7 @@ final class RimeEngine {
         var errorDescription: String? {
             switch self {
             case .cannotStart: "输入引擎启动失败"
+            case .busy: "词库正被其他进程使用"
             case .schemaUnavailable(let id): "输入方案不可用：\(id)"
             case .deployFailed: "部署输入方案失败"
             case .syncFailed: "合并用户词库失败"
@@ -43,6 +45,11 @@ final class RimeEngine {
     private let sharedDirectory: URL
     private let userDirectory: URL
     private var session: RimeSessionId = 0
+    /// 词库目录的进程锁。librime 打不开被占用的词库时会当成损坏，改名后新建空库，个人词频随之丢失，
+    /// 所以必须先拿到这个锁才能让它打开词库。
+    private var lock: Int32 = -1
+    /// 拿不到锁时使用的临时目录，关闭时删除。
+    private var temporaryDirectory: URL?
     /// setup 会初始化日志，每个进程只能执行一次。
     nonisolated(unsafe) private static var didSetup = false
     /// 当前占用 librime 的实例。只在调用引擎的串行队列上访问。
@@ -69,11 +76,21 @@ final class RimeEngine {
         if !isOpen {
             // librime 是进程级单例，另一个实例还开着时再次初始化会使它持有的会话失效。
             Self.owner?.close()
-            try start(.input)
+            // 另一个键盘进程或主 App 正在使用词库时，这次输入不带个人词频，也不学习，但仍能打字。
+            if !acquireLock() {
+                temporaryDirectory = FileManager.default.temporaryDirectory.appending(component: "rime-\(UUID().uuidString)")
+            }
+            do {
+                try start(.input)
+            } catch {
+                releaseDirectory()
+                throw error
+            }
             Self.owner = self
             session = api.pointee.create_session()
             guard session != 0 else {
-                api.pointee.finalize()
+                Self.owner = nil
+                finalize()
                 throw Failure.cannotStart
             }
         }
@@ -99,7 +116,36 @@ final class RimeEngine {
         _ = api.pointee.destroy_session(session)
         session = 0
         if Self.owner === self { Self.owner = nil }
+        finalize()
+    }
+
+    private func finalize() {
         api.pointee.finalize()
+        releaseDirectory()
+    }
+
+    /// 切换 App 时，上一个键盘进程可能还差一点才关闭，所以稍等一会儿。
+    private func acquireLock() -> Bool {
+        guard lock < 0 else { return true }
+        try? FileManager.default.createDirectory(at: userDirectory, withIntermediateDirectories: true)
+        let file = Darwin.open(userDirectory.appending(component: ".rime-ios.lock").path, O_RDWR | O_CREAT | O_CLOEXEC, 0o644)
+        guard file >= 0 else { return false }
+        for attempt in 0..<10 {
+            if flock(file, LOCK_EX | LOCK_NB) == 0 {
+                lock = file
+                return true
+            }
+            if attempt < 9 { usleep(50_000) }
+        }
+        Darwin.close(file)
+        return false
+    }
+
+    private func releaseDirectory() {
+        if lock >= 0 { Darwin.close(lock) }
+        lock = -1
+        if let temporaryDirectory { try? FileManager.default.removeItem(at: temporaryDirectory) }
+        temporaryDirectory = nil
     }
 
     /// 返回 false 表示引擎不处理该按键，应由键盘直接上屏。
@@ -221,6 +267,8 @@ final class RimeEngine {
     private func maintain(_ body: () throws -> Void) throws {
         close()
         Self.owner?.close()
+        guard acquireLock() else { throw Failure.busy }
+        defer { releaseDirectory() }
         try start(.maintenance)
         defer { api.pointee.finalize() }
         try body()
@@ -228,8 +276,9 @@ final class RimeEngine {
 
     private func start(_ mode: Mode) throws {
         // 万象的提示、替换数据库建在 build 目录下，目录不存在时会打开失败。
-        try FileManager.default.createDirectory(at: userDirectory.appending(component: "build"), withIntermediateDirectories: true)
-        let values = [sharedDirectory.path, userDirectory.path, "Rime", "rime-ios", "1.0", "rime.ios", ""]
+        let directory = temporaryDirectory ?? userDirectory
+        try FileManager.default.createDirectory(at: directory.appending(component: "build"), withIntermediateDirectories: true)
+        let values = [sharedDirectory.path, directory.path, "Rime", "rime-ios", "1.0", "rime.ios", ""]
         let strings: [UnsafeMutablePointer<CChar>] = values.map { strdup($0)! }
         defer { strings.forEach { free($0) } }
 

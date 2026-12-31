@@ -5,19 +5,24 @@ final class KeysView: UIView {
     private enum Timing {
         static let repeatDelay = 0.5
         static let repeatInterval = 0.1
-        static let cursorDelay = 0.5
-        /// 移动光标时，手指每滑过这段距离移动一个字符。
-        static let cursorStep: CGFloat = 9
     }
 
     private struct Tracking {
         var index: Int
         /// 按下时已经执行，抬起时不再执行。
         var fired: Bool
+        let start: CGPoint
+    }
+
+    enum CursorEvent {
+        case began(CGPoint, TimeInterval)
+        case moved(CGPoint, TimeInterval)
+        case ended(TimeInterval)
     }
 
     var onAction: (KeyAction) -> Void = { _ in }
-    var onMoveCursor: (Int) -> Void = { _ in }
+    /// 长按空格后的手指位置，由外部换算成光标移动。
+    var onCursor: (CursorEvent) -> Void = { _ in }
     /// 手指按下时触发，用于按键音和触感。
     var onPress: (KeyAction) -> Void = { _ in }
     var onCursorModeChange: (Bool) -> Void = { _ in }
@@ -29,11 +34,16 @@ final class KeysView: UIView {
     private var views: [KeyView] = []
     private var tracking: [UITouch: Tracking] = [:]
     private var timer: Timer?
-    private var cursor: (touch: UITouch, x: CGFloat)? {
+    private var cursor: UITouch? {
         didSet {
             guard (cursor == nil) != (oldValue == nil) else { return }
             views.forEach { $0.isBlank = cursor != nil }
             onCursorModeChange(cursor != nil)
+            if let cursor {
+                onCursor(.began(cursor.location(in: self), cursor.timestamp))
+            } else {
+                onCursor(.ended(ProcessInfo.processInfo.systemUptime))
+            }
         }
     }
     private let callout: CalloutView
@@ -92,11 +102,10 @@ final class KeysView: UIView {
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
         for touch in touches {
             let point = touch.location(in: self)
-            if let cursor, cursor.touch == touch {
-                let steps = Int((point.x - cursor.x) / Timing.cursorStep)
-                if steps != 0 {
-                    self.cursor?.x += CGFloat(steps) * Timing.cursorStep
-                    onMoveCursor(steps)
+            if cursor == touch {
+                // 一次回调里可能合并了多次采样，逐个处理才能算准速度。
+                for sample in event?.coalescedTouches(for: touch) ?? [touch] {
+                    onCursor(.moved(sample.location(in: self), sample.timestamp))
                 }
                 continue
             }
@@ -112,7 +121,7 @@ final class KeysView: UIView {
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         for touch in touches {
-            let movedCursor = cursor?.touch == touch
+            let movedCursor = cursor == touch
             guard let state = release(touch), !state.fired, !movedCursor else { continue }
             // 功能键滑出后抬起视为取消。
             let inside = nearestKey(to: touch.location(in: self)) == state.index
@@ -133,16 +142,18 @@ final class KeysView: UIView {
         views[index].isPressed = true
         showCallout(index)
         let firesOnPress = action == .backspace || action == .shift
-        tracking[touch] = Tracking(index: index, fired: firesOnPress)
+        tracking[touch] = Tracking(index: index, fired: firesOnPress, start: touch.location(in: self))
         onPress(action)
 
         switch action {
         case .backspace:
             schedule(after: Timing.repeatDelay) { [weak self] in self?.startRepeating(action) }
         case .space:
-            schedule(after: Timing.cursorDelay) { [weak self] in
-                guard let self, canMoveCursor, tracking[touch] != nil else { return }
-                cursor = (touch, touch.location(in: self).x)
+            schedule(after: TrackpadGesture.holdDelay) { [weak self] in
+                guard let self, canMoveCursor, let start = tracking[touch]?.start else { return }
+                let point = touch.location(in: self)
+                guard hypot(point.x - start.x, point.y - start.y) <= TrackpadGesture.holdSlop else { return }
+                cursor = touch
             }
         default:
             break
@@ -163,7 +174,7 @@ final class KeysView: UIView {
         guard let state = tracking.removeValue(forKey: touch) else { return nil }
         views[state.index].isPressed = false
         callout.isHidden = true
-        if cursor?.touch == touch { cursor = nil }
+        if cursor == touch { cursor = nil }
         let action = keys[state.index].key.action
         if action == .backspace || action == .space { stopTimer() }
         return state
