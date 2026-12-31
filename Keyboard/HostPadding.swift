@@ -23,6 +23,10 @@ struct HostPadding {
     /// 收起之后切换过 App。这时再弹出键盘没有空白，但临时高度与有空白时相同。
     private(set) var didSwitchAppWhileDismissed = false
     private let appSwitch = AppSwitchMonitor()
+    /// 上次开着键盘回到宿主 App 的时间。
+    private var returnedAt: TimeInterval?
+    /// 这次出现是由回到宿主 App 引起的。iOS 27 这时也可能给出没有空白时的临时高度，但实际有空白。
+    private var isReturning = false
 
     init() {
         var known: [String: Double] = ["402": 444]
@@ -37,6 +41,9 @@ struct HostPadding {
         let didSwitch = appSwitch.consume()
         didSwitchAppWhileDismissed = isDismissed && didSwitch
         isDismissed = false
+        // 系统收到通知后约 0.3 秒就会重新显示键盘。隔得久说明当时显示的是其他键盘，与这次出现无关。
+        isReturning = returnedAt.map { ProcessInfo.processInfo.systemUptime - $0 < 2 } ?? false
+        returnedAt = nil
     }
 
     /// 键盘开始消失。丢弃显示期间的记录，之后只反映消失以后有没有切换 App。
@@ -55,6 +62,11 @@ struct HostPadding {
         if didSwitchAppWhileDismissed {
             didSwitchAppWhileDismissed = false
             value = 0
+            return
+        }
+        if isReturning {
+            isReturning = false
+            value = Self.systemKeyboard
             return
         }
         guard abs(size.height - own) > 0.5 else {
@@ -77,6 +89,7 @@ struct HostPadding {
     mutating func returnToForeground() {
         guard !isDismissed else { return }
         value = Self.systemKeyboard
+        returnedAt = ProcessInfo.processInfo.systemUptime
     }
 }
 

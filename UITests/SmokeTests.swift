@@ -4,6 +4,8 @@ import XCTest
 /// 键盘按用户的实际步骤启用：从 App 进入系统设置，打开 Rime 和“允许完全访问”。
 final class SmokeTests: XCTestCase {
     private static var isKeyboardEnabled = false
+    /// 按键名 → 它的顶边位置。键盘贴着屏幕底部，所以这个位置不受顶部留白影响。
+    private var keyTops: [String: CGFloat] = [:]
 
     func testTypeWithRimeKeyboard() throws {
         continueAfterFailure = false
@@ -33,6 +35,12 @@ final class SmokeTests: XCTestCase {
         for frame in [space, nineSpace] {
             XCTAssertLessThan(globe.minY - frame.maxY, 15, "键盘下方有多余空白：空格 \(frame)，地球键 \(globe)")
         }
+
+        app.terminate()
+        app.launch()
+        app.buttons["打开系统设置"].tap()
+        let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+        XCTAssertTrue(settings.wait(for: .runningForeground, timeout: 20), "没有打开系统设置")
     }
 
     /// 系统有时会在第三方键盘上方多留空白。逐一记录会触发它的操作，键盘总高度都应与原生一致。
@@ -70,7 +78,7 @@ final class SmokeTests: XCTestCase {
 
         // 只离开页面再返回时，系统会自动恢复焦点并重新弹出键盘。
         openNextPageAndReturn(app)
-        if !element(app, "切换到英文").exists { field.tap() }
+        if !isKeyboardShown(app) { field.tap() }
         checkHeight(app, "height-6-restored")
 
         dismissKeyboard(app)
@@ -119,13 +127,19 @@ final class SmokeTests: XCTestCase {
         settle()
     }
 
+    /// iOS 27 有时读不到扩展里的按键，所以用系统画的地球键判断键盘是否显示。
+    private func isKeyboardShown(_ app: XCUIApplication) -> Bool {
+        let globe = app.buttons.matching(NSPredicate(format: "label IN %@", ["Next keyboard", "下一个键盘"])).firstMatch
+        return globe.exists && globe.frame.minY < app.frame.maxY
+    }
+
     /// 真正收起键盘。输入框滚出屏幕后再离开页面，返回时系统不会恢复焦点。
     private func dismissKeyboard(_ app: XCUIApplication) {
-        for _ in 0..<3 where element(app, "切换到英文").exists {
+        for _ in 0..<3 where isKeyboardShown(app) {
             for _ in 0..<5 { app.swipeUp(velocity: .slow) }
             openNextPageAndReturn(app)
         }
-        XCTAssertFalse(element(app, "切换到英文").exists, "键盘没有收起")
+        XCTAssertFalse(isKeyboardShown(app), "键盘没有收起")
         for _ in 0..<5 where !element(app, "trial").isHittable { app.swipeDown(velocity: .slow) }
     }
 
@@ -133,10 +147,19 @@ final class SmokeTests: XCTestCase {
     private func checkHeight(_ app: XCUIApplication, _ name: String, key label: String = "q", expected: CGFloat = 53) {
         settle()
         record(app, name)
+        guard isKeyboardShown(app) else { return XCTFail("\(name)：键盘没有出现") }
         let key = element(app, label)
-        guard key.exists else { return XCTFail("\(name)：键盘没有出现") }
-        // 扩展崩溃后系统会换回自带键盘，它的高度本来就正确。
-        guard element(app, "切换到英文").exists else { return XCTFail("\(name)：显示的不是 Rime 键盘") }
+        let keyTop: CGFloat
+        if element(app, "切换到英文").exists, key.exists {
+            keyTop = key.frame.minY
+            keyTops[label] = keyTop
+        } else if !key.exists, let known = keyTops[label] {
+            // 键盘已经显示，只是读不到扩展里的按键，用之前读到的位置代替。
+            keyTop = known
+        } else {
+            // 扩展崩溃后系统会换回自带键盘，它的高度本来就正确。
+            return XCTFail("\(name)：显示的不是 Rime 键盘，或读不到按键")
+        }
         let width = app.frame.width, height = app.frame.height
         // 逐个查询元素时界面可能已经变化，所以从一次快照中读取全部位置。
         guard let root = try? app.snapshot() else { return XCTFail("\(name)：读不到界面") }
@@ -144,10 +167,10 @@ final class SmokeTests: XCTestCase {
         while let item = pending.popLast() {
             pending += item.children
             let frame = item.frame
-            if frame.width == width, frame.maxY >= height - 1, frame.minY > height * 0.4, frame.minY < key.frame.minY { tops.append(frame.minY) }
+            if frame.width == width, frame.maxY >= height - 1, frame.minY > height * 0.4, frame.minY < keyTop { tops.append(frame.minY) }
         }
         guard let top = tops.min() else { return XCTFail("\(name)：找不到键盘底板") }
-        XCTAssertEqual(key.frame.minY - top, expected, accuracy: 1.5, "\(name)：第一行按键到键盘顶边的距离与原生不同")
+        XCTAssertEqual(keyTop - top, expected, accuracy: 1.5, "\(name)：第一行按键到键盘顶边的距离与原生不同")
     }
 
     /// 切到 Rime，输入 ni hao，选择候选并确认上屏。
@@ -174,15 +197,11 @@ final class SmokeTests: XCTestCase {
         app.descendants(matching: .any)[name].firstMatch
     }
 
-    /// “打开系统设置”可能停在设置首页，所以从首页沿 App 里写明的路径走。
+    /// 从系统设置首页开始，沿 App 里写明的路径走。
     /// 前一个用例可能在启用之前就中断，所以每个用例都要调用，已经启用时直接返回。
     private func enableKeyboard(from app: XCUIApplication) throws {
         guard !Self.isKeyboardEnabled else { return }
-        app.buttons["打开系统设置"].tap()
         let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
-        XCTAssertTrue(settings.wait(for: .runningForeground, timeout: 20), "没有打开系统设置")
-        // 重新启动以保证从首页开始。
-        settings.terminate()
         settings.launch()
 
         try tapRow(["通用", "General"], in: settings, step: "1-root")
