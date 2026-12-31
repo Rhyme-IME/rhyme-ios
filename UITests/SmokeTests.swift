@@ -187,8 +187,11 @@ final class SmokeTests: XCTestCase {
         let globe = app.buttons.matching(
             NSPredicate(format: "label IN %@", ["Next keyboard", "下一个键盘"])
         ).firstMatch
+        // 扩展首次启动可能超过 10 秒。提前再点地球键会切走，之后系统只在最近用过的两个键盘之间切换。
+        var timeout: TimeInterval = 5
         for step in 0..<8 {
-            if element(app, "切换到英文").waitForExistence(timeout: 5) { return }
+            if element(app, "切换到英文").waitForExistence(timeout: timeout) { return }
+            timeout = 20
             record(app, "rime-switch-\(step)")
             // 首次点地球键会弹出系统引导页，盖住整个键盘，要先关掉。
             if intro.exists, intro.isHittable {
