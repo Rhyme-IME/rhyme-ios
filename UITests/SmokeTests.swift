@@ -163,9 +163,15 @@ final class SmokeTests: XCTestCase {
     private func openNextPageAndReturn(_ app: XCUIApplication) {
         let link = app.buttons["开源许可"]
         for _ in 0..<5 where !(link.exists && link.isHittable) { app.swipeUp(velocity: .slow) }
-        link.tap()
+        let back = app.navigationBars.buttons.firstMatch
+        // 列表回弹时，链接可能只露出一条边，点在屏幕底边不会打开页面，所以停稳后再点，没打开就重试。
+        for _ in 0..<3 where !back.exists {
+            settle()
+            link.tap()
+            _ = back.waitForExistence(timeout: 5)
+        }
         settle()
-        app.navigationBars.buttons.firstMatch.tap()
+        back.tap()
         settle()
     }
 
