@@ -27,6 +27,8 @@ final class CandidateBar: UIView, UICollectionViewDataSource, UICollectionViewDe
     }
     /// 单行高度，横屏比竖屏矮。
     var rowHeight: CGFloat = 45 { didSet { if rowHeight != oldValue { setNeedsLayout() } } }
+    /// 第一行的高度。系统在键盘上方多留空白时比 `rowHeight` 矮。
+    var headerHeight: CGFloat = 45 { didSet { if headerHeight != oldValue { setNeedsLayout() } } }
     var onToggle: () -> Void = {}
 
     var onSelect: (Int) -> Void = { _ in }
@@ -74,17 +76,21 @@ final class CandidateBar: UIView, UICollectionViewDataSource, UICollectionViewDe
     override func layoutSubviews() {
         super.layoutSubviews()
         let width = bounds.width - style.buttonWidth
-        button.frame = CGRect(x: width, y: contentOffset, width: style.buttonWidth, height: rowHeight)
-        separator.frame = CGRect(x: width - 1.33, y: 6.33 + contentOffset, width: 1, height: 34.33)
+        button.frame = CGRect(x: width, y: isCompact ? 0 : contentOffset, width: style.buttonWidth, height: headerHeight)
+        separator.frame = isCompact
+            ? CGRect(x: width - 1.33, y: 1, width: 1, height: headerHeight - 2)
+            : CGRect(x: width - 1.33, y: 6.33 + contentOffset, width: 1, height: 34.33)
         let frame = CGRect(x: 1, y: 0, width: width - 1, height: bounds.height)
-        guard collection.frame != frame || grid.rowHeight != rowHeight else { return }
+        guard collection.frame != frame || grid.rowHeight != rowHeight || grid.headerHeight != headerHeight else { return }
         collection.frame = frame
         grid.rowHeight = rowHeight
+        grid.headerHeight = headerHeight
         collection.collectionViewLayout.invalidateLayout()
     }
 
     /// 原生竖屏的文字、高亮和按钮都比单元格中心低 4pt，横屏低 1pt。
     private var contentOffset: CGFloat { rowHeight < 45 ? 1 : 4 }
+    private var isCompact: Bool { headerHeight < rowHeight }
 
     private func updateButton() {
         let symbol = UIImage.SymbolConfiguration(pointSize: 15)
@@ -121,11 +127,12 @@ final class CandidateBar: UIView, UICollectionViewDataSource, UICollectionViewDe
     }
 
     func collectionView(_ collectionView: UICollectionView, layout: UICollectionViewLayout, sizeForItemAt indexPath: IndexPath) -> CGSize {
-        CGSize(width: min(width(of: items[indexPath.item].text), collectionView.bounds.width), height: rowHeight)
+        CGSize(width: min(width(of: items[indexPath.item].text), collectionView.bounds.width), height: headerHeight)
     }
 
     private func width(of text: String) -> CGFloat {
-        (text as NSString).size(withAttributes: [.font: style.font]).width.rounded(.up) + style.padding * 2
+        // 原生单字候选宽 41pt，更长的候选按文字宽度计算。
+        max(41, (text as NSString).size(withAttributes: [.font: style.font]).width.rounded(.up) + style.padding * 2)
     }
 
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
@@ -158,8 +165,10 @@ final class CandidateBar: UIView, UICollectionViewDataSource, UICollectionViewDe
 
         override func layoutSubviews() {
             super.layoutSubviews()
-            label.frame = contentView.bounds.offsetBy(dx: 0, dy: offset)
-            background.frame = CGRect(x: 6, y: 4 + offset, width: contentView.bounds.width - 12, height: contentView.bounds.height - 8)
+            // 变矮的第一行没有余量，高亮占满整行，文字居中。
+            let isCompact = contentView.bounds.height < 40
+            label.frame = contentView.bounds.offsetBy(dx: 0, dy: isCompact ? 0 : offset)
+            background.frame = label.frame.insetBy(dx: 6, dy: isCompact ? 0 : 4)
         }
 
         func show(_ text: String, style: Style, offset: CGFloat, isFirst: Bool) {
@@ -178,6 +187,7 @@ final class CandidateBar: UIView, UICollectionViewDataSource, UICollectionViewDe
 /// 展开后的候选网格：每行等分为若干列，较长的候选占多列，行间有横线。
 private final class CandidateGridLayout: UICollectionViewLayout {
     var rowHeight: CGFloat = 45
+    var headerHeight: CGFloat = 45
     var lineColor = UIColor.clear
     var widthForItem: (Int) -> CGFloat = { _ in 0 }
 
@@ -209,7 +219,7 @@ private final class CandidateGridLayout: UICollectionViewLayout {
                 column = 0
             }
             let item = UICollectionViewLayoutAttributes(forCellWith: IndexPath(item: index, section: 0))
-            item.frame = CGRect(x: CGFloat(column) * columnWidth, y: CGFloat(row) * rowHeight, width: CGFloat(span) * columnWidth, height: rowHeight)
+            item.frame = CGRect(x: CGFloat(column) * columnWidth, y: top(of: row), width: CGFloat(span) * columnWidth, height: row == 0 ? headerHeight : rowHeight)
             column += span
             return item
         }
@@ -217,7 +227,7 @@ private final class CandidateGridLayout: UICollectionViewLayout {
         lines = (1..<max(rows, 1)).map { row in
             let line = LineAttributes(forDecorationViewOfKind: Self.line, with: IndexPath(item: row, section: 0))
             // 位置取自原生截图：比单元格边界低 3.67pt，右端在展开按钮前 44pt 处结束。
-            line.frame = CGRect(x: 0, y: CGFloat(row) * rowHeight + 3.67, width: width - 44, height: 1.0 / 3)
+            line.frame = CGRect(x: 0, y: top(of: row) + 3.67, width: width - 44, height: 1.0 / 3)
             line.color = lineColor
             line.zIndex = -1
             return line
@@ -225,7 +235,11 @@ private final class CandidateGridLayout: UICollectionViewLayout {
     }
 
     override var collectionViewContentSize: CGSize {
-        CGSize(width: collectionView?.bounds.width ?? 0, height: CGFloat(rows) * rowHeight)
+        CGSize(width: collectionView?.bounds.width ?? 0, height: top(of: rows))
+    }
+
+    private func top(of row: Int) -> CGFloat {
+        row == 0 ? 0 : headerHeight + CGFloat(row - 1) * rowHeight
     }
 
     override func layoutAttributesForElements(in rect: CGRect) -> [UICollectionViewLayoutAttributes]? {

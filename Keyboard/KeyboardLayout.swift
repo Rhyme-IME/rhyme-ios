@@ -13,14 +13,19 @@ struct KeyboardMetrics {
     var bottomColumns: [CGFloat]
 
     var isLandscape: Bool { rowHeight < 40 }
-    var totalHeight: CGFloat { pinyinHeight + candidateHeight + keysHeight }
+    var totalHeight: CGFloat { pinyinRowHeight + candidateHeaderHeight + keysHeight }
     var keysHeight: CGFloat { insets.top + rowHeight * 4 + rowGap * 3 + insets.bottom }
 
-    /// 两个系统给扩展的底边位置相同（iPhone 18 Pro 上为 799pt），但 iOS 27 的原生按键比 iOS 26 低 7pt。
-    /// 系统会裁掉超出底边的部分，所以 iOS 27 上只能贴住底边，按键比原生高 3–4pt。
+    /// 两个系统给扩展的底边位置相同（iPhone 18 Pro 上为 799pt），但 iOS 27 的原生按键比 iOS 26 低 7pt，
+    /// 末行会超出底边 3–4pt。超出的部分会被系统裁掉，由 `KeyboardLayout` 把末行键帽收短到底边。
     private static func bottomInset(_ value: CGFloat) -> CGFloat {
-        if #available(iOS 27, *) { 0 } else { value }
+        if #available(iOS 27, *) { value - 7 } else { value }
     }
+
+    /// 候选栏第一行的高度。系统在键盘上方多留空白时，第一行相应变矮，见 `HostPadding`。
+    var candidateHeaderHeight: CGFloat { candidateHeight - (pinyinHeight > 0 ? 0 : hostPadding) }
+    var pinyinRowHeight: CGFloat { max(0, pinyinHeight - hostPadding) }
+    var hostPadding: CGFloat = 0
 
     /// 取自 iOS 27.2 原生拼音 26 键（iPhone 18 Pro，宽 402pt）的采集结果。
     static let portrait = KeyboardMetrics(
@@ -192,7 +197,7 @@ struct KeyboardLayout {
         var key = key
         key.isNine = true
         let origin = place(key, x: metrics.insets.left + CGFloat(x) * (column + metrics.columnGap), width: column, row: y).frame.origin
-        return PlacedKey(key: key, frame: CGRect(
+        return fitted(key, CGRect(
             x: origin.x, y: origin.y,
             width: column * columns + metrics.columnGap * (columns - 1),
             height: metrics.rowHeight * rows + metrics.rowGap * (rows - 1)
@@ -209,7 +214,15 @@ struct KeyboardLayout {
 
     private func place(_ key: Key, x: CGFloat, width: CGFloat, row: Int) -> PlacedKey {
         let y = metrics.insets.top + CGFloat(row) * (metrics.rowHeight + metrics.rowGap)
-        return PlacedKey(key: key, frame: CGRect(x: x, y: y, width: width, height: metrics.rowHeight))
+        return fitted(key, CGRect(x: x, y: y, width: width, height: metrics.rowHeight))
+    }
+
+    /// 键帽超出键盘底边的部分会被系统裁成直角，所以收短键帽，文字位置不变。
+    private func fitted(_ key: Key, _ frame: CGRect) -> PlacedKey {
+        let trim = max(0, frame.maxY - metrics.keysHeight)
+        var frame = frame
+        frame.size.height -= trim
+        return PlacedKey(key: key, frame: frame, trim: trim)
     }
 
     private func chars(_ text: String) -> [String] { text.map(String.init) }

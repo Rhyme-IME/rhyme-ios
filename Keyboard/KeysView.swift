@@ -61,10 +61,11 @@ final class KeysView: UIView {
         }
         self.keys = keys
         // 横屏的按键矮，原生的文字也按比例缩小。
-        let isShort = (keys.map(\.frame.height).min() ?? KeyStyle.referenceHeight) < 40
+        let isShort = (keys.map { $0.frame.height + $0.trim }.min() ?? KeyStyle.referenceHeight) < 40
         for (view, placed) in zip(views, keys) {
             view.frame = placed.frame
             view.scale = isShort ? 0.88 : 1
+            view.trim = placed.trim
             view.key = placed.key
             view.onActivate = { [weak self] in self?.onAction(placed.key.action) }
         }
@@ -230,7 +231,7 @@ private final class CalloutView: UIView {
         layer.shadowOffset = CGSize(width: 0, height: 2)
         label.textAlignment = .center
         label.textColor = style.foreground
-        label.font = .systemFont(ofSize: 38, weight: KeyStyle.fontWeight)
+        label.font = KeyStyle.font(ofSize: 37.75)
         label.adjustsFontSizeToFitWidth = true
         label.minimumScaleFactor = 0.4
         addSubview(label)
@@ -253,6 +254,34 @@ private final class CalloutView: UIView {
     }
 }
 
+/// 按指定基线绘制键帽文字。
+///
+/// UILabel 遇到中文后备字体时行高会变，基线随之偏移约 1pt，所以自己绘制。
+private final class GlyphView: UIView {
+    var text: NSAttributedString? { didSet { setNeedsDisplay() } }
+    var kern: CGFloat = 0 { didSet { setNeedsDisplay() } }
+    /// 文字水平中心和基线的位置。
+    var origin = CGPoint.zero { didSet { if origin != oldValue { setNeedsDisplay() } } }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isOpaque = false
+        isUserInteractionEnabled = false
+        contentMode = .redraw
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func draw(_ rect: CGRect) {
+        guard let text else { return }
+        // 字距也会加在最后一个字之后，居中时要去掉。
+        let width = text.size().width - kern
+        // 不带 usesLineFragmentOrigin 时，矩形的原点就是基线起点。
+        text.draw(with: CGRect(x: origin.x - width / 2, y: origin.y, width: 0, height: 0), options: [], context: nil)
+    }
+}
+
 private final class KeyView: UIView {
     var onActivate: () -> Void = {}
     var isPressed = false { didSet { if isPressed != oldValue { updateBackground() } } }
@@ -263,11 +292,12 @@ private final class KeyView: UIView {
             updateBackground()
         }
     }
+    var trim: CGFloat = 0 { didSet { if trim != oldValue { setNeedsLayout() } } }
     var scale: CGFloat = 1 { didSet { if scale != oldValue { updateContent() } } }
     var key: Key? { didSet { if key != oldValue { updateContent() } } }
 
     private let style: KeyStyle
-    private let label = UILabel()
+    private let label = GlyphView()
     private let icon = UIImageView()
     private let badge = UILabel()
     private var metrics = KeyStyle.TextMetrics(size: 22, baseline: 28)
@@ -281,11 +311,10 @@ private final class KeyView: UIView {
         accessibilityTraits = .keyboardKey
         layer.cornerRadius = style.cornerRadius
         layer.cornerCurve = .continuous
-        label.textAlignment = .center
         icon.contentMode = .center
         icon.preferredSymbolConfiguration = style.symbolConfiguration
         addSubview(label)
-        badge.font = .systemFont(ofSize: 13)
+        badge.font = .systemFont(ofSize: 14)
         badge.textColor = style.badgeForeground
         addSubview(icon)
         addSubview(badge)
@@ -296,14 +325,14 @@ private final class KeyView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        // 原生按基线对齐，直接居中会偏低约 2pt。
         // 基线是相对参考键高量得的，键帽高度不同时保持与中心的距离。
         let reference = key?.isNine == true ? KeyStyle.nineReferenceHeight : KeyStyle.referenceHeight
-        let baseline = bounds.midY + (metrics.baseline + 1.0 / 3 - reference / 2) * scale
-        label.frame = CGRect(x: 2 + metrics.dx, y: baseline - label.font.ascender, width: bounds.width - 4, height: label.font.lineHeight)
+        let full = CGRect(x: 0, y: 0, width: bounds.width, height: bounds.height + trim)
+        label.frame = bounds
+        label.origin = CGPoint(x: full.midX + metrics.dx, y: full.midY + (metrics.baseline - reference / 2) * scale)
         let size = badge.intrinsicContentSize
         badge.frame = CGRect(x: bounds.maxX - 5 - size.width, y: bounds.maxY - 2.5 - size.height, width: size.width, height: size.height)
-        icon.frame = bounds
+        icon.frame = full
     }
 
     override func accessibilityActivate() -> Bool {
@@ -314,17 +343,14 @@ private final class KeyView: UIView {
     private func updateContent() {
         guard let key else { return }
         let color = key.role == .prominent ? style.prominentForeground : style.foreground
-        label.textColor = color
         icon.tintColor = color
         switch key.face {
         case .text(let text):
             metrics = style.textMetrics(key, text)
-            label.font = .systemFont(ofSize: metrics.size * scale, weight: KeyStyle.fontWeight)
-            // 字距会加在最后一个字之后，居中时要补回一半。
-            metrics.dx += metrics.kern / 2
-            label.attributedText = NSAttributedString(string: metrics.glyph ?? text, attributes: [
-                .kern: metrics.kern, .font: label.font!, .foregroundColor: color,
+            label.text = NSAttributedString(string: metrics.glyph ?? text, attributes: [
+                .kern: metrics.kern, .font: metrics.font(scale: scale), .foregroundColor: color,
             ])
+            label.kern = metrics.kern
             icon.image = nil
             accessibilityLabel = key.spokenName ?? text
         case .symbol(let name):

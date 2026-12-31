@@ -34,6 +34,60 @@ final class SmokeTests: XCTestCase {
         }
     }
 
+    /// 用例按名称排序执行，这一项排在启用键盘的用例之后。
+    /// 系统有时会在第三方键盘上方多留空白。逐一记录会触发它的操作，键盘总高度都应与原生一致。
+    func testUnchangedHeightAcrossTransitions() throws {
+        let app = XCUIApplication()
+        app.launch()
+        if !app.buttons["打开系统设置"].waitForExistence(timeout: 20) { return XCTFail("App 没有启动") }
+        element(app, "拼音 26 键").tap()
+        let field = element(app, "trial")
+        field.tap()
+        switchToRime(app)
+        checkHeight(app, "height-1-switched")
+
+        let globe = app.buttons.matching(NSPredicate(format: "label IN %@", ["Next keyboard", "下一个键盘"])).firstMatch
+        globe.tap()
+        settle()
+        switchToRime(app)
+        checkHeight(app, "height-2-round-trip")
+
+        XCUIDevice.shared.press(.home)
+        settle()
+        app.activate()
+        checkHeight(app, "height-3-foreground")
+
+        app.terminate()
+        app.launch()
+        field.tap()
+        checkHeight(app, "height-4-relaunched")
+
+        XCUIDevice.shared.press(.home)
+        settle()
+        app.activate()
+        checkHeight(app, "height-5-relaunched-foreground")
+
+        app.navigationBars.firstMatch.tap()
+        app.swipeDown()
+        settle()
+        field.tap()
+        checkHeight(app, "height-6-refocused")
+    }
+
+    /// 系统键盘底板是键盘窗口里最靠上的满宽视图，从它的顶边量到第一行按键。
+    private func checkHeight(_ app: XCUIApplication, _ name: String) {
+        settle()
+        record(app, name)
+        let key = element(app, "q")
+        guard key.exists else { return XCTFail("\(name)：键盘没有出现") }
+        let width = app.frame.width, height = app.frame.height
+        let tops = app.otherElements.allElementsBoundByIndex.map(\.frame).filter {
+            $0.width == width && $0.maxY >= height - 1 && $0.minY > height * 0.4 && $0.minY < key.frame.minY
+        }.map(\.minY)
+        guard let top = tops.min() else { return XCTFail("\(name)：找不到键盘底板") }
+        XCTAssertEqual(key.frame.minY - top, 53, accuracy: 1.5, "\(name)：第一行按键到键盘顶边的距离与原生不同")
+    }
+
     /// 切到 Rime，输入 ni hao，选择候选并确认上屏。
     private func type(_ keys: [String], in app: XCUIApplication, name: String) {
         let field = element(app, "trial")

@@ -70,6 +70,14 @@ struct SettingsView: View {
                 .labelsHidden()
             }
 
+            Section {
+                Toggle("按键震动", isOn: $settings.haptics)
+            } header: {
+                Text("反馈")
+            } footer: {
+                Text("需要打开“允许完全访问”。更改在下次弹出键盘时生效。")
+            }
+
             Section("词库与模型") {
                 NavigationLink {
                     SyncView()

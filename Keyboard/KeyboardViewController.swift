@@ -19,6 +19,9 @@ final class KeyboardViewController: UIInputViewController {
     private let message = UILabel()
     private let content = UIView()
     private var height: NSLayoutConstraint?
+    /// 切换键盘时系统会重建控制器，所以保存在进程内。
+    private static var hostPadding = HostPadding()
+    private lazy var haptics = UIImpactFeedbackGenerator(style: .light, view: view)
 
     // MARK: 生命周期
 
@@ -47,7 +50,12 @@ final class KeyboardViewController: UIInputViewController {
             self?.candidateBar.isHidden = $0
             self?.pinyinBar.isHidden = $0
         }
-        keysView.onPress = { _ in UIDevice.current.playInputClick() }
+        keysView.onPress = { [weak self] _ in
+            UIDevice.current.playInputClick()
+            guard let self, settings.haptics, hasFullAccess else { return }
+            haptics.impactOccurred()
+            haptics.prepare()
+        }
         candidateBar.onSelect = { [weak self] in self?.session?.select($0) }
         candidateBar.onToggle = { [weak self] in
             guard let self else { return }
@@ -60,11 +68,13 @@ final class KeyboardViewController: UIInputViewController {
         // 宿主 App 退到后台时扩展会被挂起，但不会收到 viewWillDisappear。
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(stopSession), name: .NSExtensionHostDidEnterBackground, object: nil)
-        center.addObserver(self, selector: #selector(startSession), name: .NSExtensionHostWillEnterForeground, object: nil)
+        center.addObserver(self, selector: #selector(returnToForeground), name: .NSExtensionHostWillEnterForeground, object: nil)
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        Self.hostPadding.appear(document: documentIdentifier)
+        log("appear")
         updateHeight()
         startSession()
     }
@@ -76,18 +86,20 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        log("layout")
         updateHeight()
         let metrics = metrics
         // 横屏时原生键盘不占满屏幕，左右在安全区之外再各留 13pt。
         let side = metrics.isLandscape && view.safeAreaInsets.left > 0 ? view.safeAreaInsets.left + 13 : 0
         let width = view.bounds.width - side * 2
         candidateBar.rowHeight = metrics.candidateHeight
-        let top = metrics.pinyinHeight
+        candidateBar.headerHeight = metrics.candidateHeaderHeight
+        let top = metrics.pinyinRowHeight
         pinyinBar.isHidden = top == 0
         pinyinBar.frame = CGRect(x: side, y: 0, width: width, height: top)
-        candidateBar.frame = CGRect(x: side, y: top, width: width, height: candidateBar.isExpanded ? metrics.totalHeight - top : metrics.candidateHeight)
-        message.frame = CGRect(x: 12, y: top, width: view.bounds.width - 24, height: metrics.candidateHeight)
-        keysView.frame = CGRect(x: side, y: top + metrics.candidateHeight, width: width, height: metrics.keysHeight)
+        candidateBar.frame = CGRect(x: side, y: top, width: width, height: candidateBar.isExpanded ? metrics.totalHeight - top : metrics.candidateHeaderHeight)
+        message.frame = CGRect(x: 12, y: top, width: view.bounds.width - 24, height: metrics.candidateHeaderHeight)
+        keysView.frame = CGRect(x: side, y: top + metrics.candidateHeaderHeight, width: width, height: metrics.keysHeight)
         reloadKeys()
     }
 
@@ -104,15 +116,15 @@ final class KeyboardViewController: UIInputViewController {
         height = constraint
     }
 
-    #if DEBUG
-    /// 键盘高度由系统和扩展共同决定，出错时只能从日志里看到是哪条约束生效。
-    override func viewDidAppear(_ animated: Bool) {
-        super.viewDidAppear(animated)
-        let constraints = view.constraintsAffectingLayout(for: .vertical).map(\.description).joined(separator: "\n")
-        Logger(subsystem: "dev.sor85.rime", category: "layout")
-            .notice("frame \(self.view.frame.debugDescription, privacy: .public) selfSizing \((self.view as? UIInputView)?.allowsSelfSizing == true)\n\(constraints, privacy: .public)")
+    /// 键盘高度由系统和扩展共同决定，出错时只能从日志里看到变化过程。
+    private func log(_ event: String) {
+        #if DEBUG
+        Logger(subsystem: "dev.sor85.rime", category: "layout").notice("""
+            \(event, privacy: .public) 高 \(self.view.bounds.height) 目标 \(self.metrics.totalHeight) 留白 \(Self.hostPadding.value) \
+            安全区 \(self.view.safeAreaInsets.top) 文档 \(self.documentIdentifier?.uuidString.prefix(8) ?? "无", privacy: .public)
+            """)
+        #endif
     }
-    #endif
 
     override func viewWillTransition(to size: CGSize, with coordinator: any UIViewControllerTransitionCoordinator) {
         super.viewWillTransition(to: size, with: coordinator)
@@ -126,8 +138,18 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private var metrics: KeyboardMetrics {
-        view.window?.windowScene?.effectiveGeometry.interfaceOrientation.isLandscape == true ? .landscape
-            : settings.layout == .nine && !isEnglish && page != .symbols ? .ninePortrait : .portrait
+        if view.window?.windowScene?.effectiveGeometry.interfaceOrientation.isLandscape == true { return .landscape }
+        var metrics: KeyboardMetrics = settings.layout == .nine && !isEnglish && page != .symbols ? .ninePortrait : .portrait
+        metrics.hostPadding = Self.hostPadding.value
+        // 有主屏幕按钮的机型，键盘下方没有系统的地球键区域，末行要与屏幕底边留出距离。
+        if needsInputModeSwitchKey { metrics.insets.bottom = 3 }
+        return metrics
+    }
+
+    /// 没有宿主时这个属性实际为空，直接读取会崩溃。
+    private var documentIdentifier: UUID? {
+        guard let proxy = textDocumentProxy as? NSObject, proxy.responds(to: #selector(getter: UITextDocumentProxy.documentIdentifier)) else { return nil }
+        return proxy.value(forKey: "documentIdentifier") as? UUID
     }
 
     // MARK: 引擎
@@ -149,9 +171,16 @@ final class KeyboardViewController: UIInputViewController {
         }
         session.onFailure = { [weak self] in self?.message.text = $0.localizedDescription }
         self.session = session
+        if settings.haptics { haptics.prepare() }
         session.start(schema: settings.layout.schema)
         if isEnglish { session.setASCIIMode(true) }
         relayout()
+    }
+
+    @objc private func returnToForeground() {
+        Self.hostPadding.returnToForeground()
+        log("foreground")
+        startSession()
     }
 
     @objc private func stopSession() {

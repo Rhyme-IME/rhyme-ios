@@ -18,6 +18,17 @@ struct KeyboardSettings: Codable, Equatable {
     }
 
     var layout = Layout.full
+    /// 系统的“键盘反馈”开关不对扩展开放，所以单独设置。
+    var haptics = true
+
+    init() {}
+
+    /// 旧版本保存的文件缺少后来新增的字段，缺失时用默认值，不丢弃整个文件。
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        layout = try container.decodeIfPresent(Layout.self, forKey: .layout) ?? .full
+        haptics = try container.decodeIfPresent(Bool.self, forKey: .haptics) ?? true
+    }
 
     static func load(from storage: Storage) -> KeyboardSettings {
         guard let data = try? Data(contentsOf: url(storage)) else { return KeyboardSettings() }

@@ -28,7 +28,7 @@ final class PinyinBar: UIScrollView {
         buttons = items.map { item in
             let button = UIButton(type: .system)
             button.setTitle(item, for: .normal)
-            button.titleLabel?.font = .systemFont(ofSize: 17, weight: KeyStyle.fontWeight)
+            button.titleLabel?.font = KeyStyle.font(ofSize: 17)
             button.tintColor = foreground
             button.accessibilityLabel = "拼音 \(item)"
             button.addAction(UIAction { [weak self] _ in self?.onSelect(item) }, for: .touchUpInside)
