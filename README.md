@@ -22,18 +22,32 @@ iOS 端 Rime 输入法，内置[万象拼音](https://github.com/amzxyz/rime_wan
 
 ## 与 PC 端同步
 
-PC 端的 Rime 只读写本地文件夹，因此需要由其他工具把这个文件夹与 WebDAV 保持一致，例如 rclone、网盘客户端，或把 WebDAV 挂载为磁盘。
+同步需要一个 WebDAV 服务。[rime-webdav](https://github.com/Sor85/rime-webdav) 提供可自行部署的服务端，以及 Windows 小狼毫的同步程序 `rime-sync.exe`。电脑上使用原版小狼毫即可。
 
-1. 在 PC 端 Rime 用户目录的 `installation.yaml` 中设置：
+1. 按 rime-webdav 的说明部署服务端。
+2. 在电脑上运行 `rime-sync.exe`，填写服务器和账号。程序会立即同步一次，之后每小时自动同步。
+3. 在 App 的“WebDAV 同步”中填写相同的服务器和账号，同步目录保持 `Rime/sync`，点按“立即同步”。
+4. 在电脑上双击 `rime-sync.exe` 再同步一次，即可取得手机上的词库。
+
+App 在打开时自动同步，只使用键盘打字不会触发。
+
+<details>
+<summary>不使用 rime-sync 时的设置（macOS、Linux 或其他 WebDAV 服务）</summary>
+
+PC 端的 Rime 只读写本地文件夹，需要由其他工具把这个文件夹与 WebDAV 保持一致，例如 rclone、网盘客户端，或把 WebDAV 挂载为磁盘。
+
+1. 在 Rime 用户目录的 `installation.yaml` 中设置：
 
    ```yaml
-   installation_id: "windows"   # 每台设备必须不同
-   sync_dir: 'D:\Rime\sync'     # 与 WebDAV 保持一致的文件夹
+   installation_id: "my-pc"        # 每台设备必须不同
+   sync_dir: "/path/to/Rime/sync"  # 与 WebDAV 保持一致的文件夹
    ```
 
-2. 在 PC 端执行一次“用户资料同步”，确认 `sync_dir` 中出现 `windows/wanxiang.userdb.txt`。
-3. 在 App 的“WebDAV 同步”中填写服务器、账号，以及 `sync_dir` 在 WebDAV 上对应的目录。
-4. 手机同步后，在 PC 端再执行一次“用户资料同步”，即可取得手机上的词库。
+2. 执行一次“用户资料同步”，确认 `sync_dir` 中出现 `my-pc/wanxiang.userdb.txt`。
+3. 在 App 中填写服务器、账号，以及 `sync_dir` 在 WebDAV 上对应的目录。
+4. 手机同步后，在 PC 端再执行一次“用户资料同步”。
+
+</details>
 
 同步范围是所有 `*.userdb.txt` 词库快照，包括个人词库、英文词库、手动排序和输入统计。`*.custom.yaml` 等配置文件不同步。App 只写入本机名称对应的目录，不修改、不删除其他设备的文件。
 
