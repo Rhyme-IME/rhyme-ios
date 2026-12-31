@@ -6,7 +6,7 @@ on:
       layout:
         description: 采集哪种布局
         type: choice
-        options: [all, full, nine, touch]
+        options: [all, full, nine, touch, layers]
         default: all
 
 permissions:
@@ -62,7 +62,11 @@ jobs:
           }
           tests=ReferenceUITests/CaptureTests
           if [ "$LAYOUT" = touch ]; then
-            capture touch light -only-testing:$tests/testKeyLayers -only-testing:$tests/testTouchAreas
+            capture touch light -only-testing:$tests/testTouchAreas
+            exit $status
+          fi
+          if [ "$LAYOUT" = layers ]; then
+            for appearance in light dark; do capture layers "$appearance" -only-testing:$tests/testKeyLayers; done
             exit $status
           fi
           # 9 键由测试在系统设置中启用，之后 26 键不再可用，所以放在最后。

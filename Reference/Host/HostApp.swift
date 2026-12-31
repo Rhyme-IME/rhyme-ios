@@ -81,6 +81,23 @@ private enum LayerDump {
         return lines.joined(separator: "\n")
     }
 
+    /// 滤镜的默认描述只有名称，参数要逐个读取。颜色矩阵是 4 行 5 列的浮点数。
+    private static func describe(_ filter: NSObject) -> String {
+        let selector = NSSelectorFromString("inputKeys")
+        guard filter.responds(to: selector), let keys = filter.value(forKey: "inputKeys") as? [String] else { return "\(filter)：没有参数列表" }
+        let values = keys.map { key -> String in
+            guard let value = filter.value(forKey: key) else { return "\(key)=nil" }
+            guard let boxed = value as? NSValue, !(value is NSNumber) else { return "\(key)=\(value)" }
+            var size = 0
+            NSGetSizeAndAlignment(boxed.objCType, &size, nil)
+            guard size == 80 else { return "\(key)=\(boxed)" }
+            var matrix = [Float](repeating: 0, count: 20)
+            matrix.withUnsafeMutableBytes { boxed.getValue($0.baseAddress!, size: 80) }
+            return "\(key)=\(matrix)"
+        }
+        return "\(filter)参数{\(values.joined(separator: "; "))}"
+    }
+
     private static func walk(_ layer: CALayer, _ depth: Int, _ lines: inout [String]) {
         guard lines.count < 1500 else { return }
         var parts = ["\(type(of: layer))", layer.delegate.map { "\(type(of: $0))" } ?? "-", "\(layer.frame)"]
@@ -93,6 +110,7 @@ private enum LayerDump {
             guard let value = layer.value(forKey: key) else { continue }
             parts.append("\(key)=\(String(describing: value).prefix(160).replacingOccurrences(of: "\n", with: " "))")
         }
+        for case let filter as NSObject in layer.filters ?? [] { parts.append(describe(filter)) }
         lines.append(String(repeating: " ", count: depth) + parts.joined(separator: " | "))
         layer.sublayers?.forEach { walk($0, depth + 1, &lines) }
     }
