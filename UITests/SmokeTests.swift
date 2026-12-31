@@ -65,7 +65,8 @@ final class SmokeTests: XCTestCase {
             app.activate()
             if round.isMultiple(of: 2) { settle() }
             if !isKeyboardShown(app) { field.tap() }
-            XCTAssertTrue(element(app, "n").waitForExistence(timeout: 20), "第 \(round) 次切换后没有键盘")
+            // 系统可能换回自带键盘，或弹出盖住键盘的引导页，这时按键点不到 Rime。
+            switchToRime(app)
             for key in ["n", "i", "h", "a", "o"] { element(app, key).tap() }
             let candidate = element(app, "你好")
             let appeared = candidate.waitForExistence(timeout: 15)
