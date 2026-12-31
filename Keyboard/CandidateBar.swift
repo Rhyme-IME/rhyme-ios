@@ -39,7 +39,7 @@ final class CandidateBar: UIView, UICollectionViewDataSource, UICollectionViewDe
     private let collection: UICollectionView
     private let button = UIButton(type: .system)
     private let separator = UIView()
-    private var items: [RimeCandidateItem] = []
+    private var items: [String] = []
     private var highlightsFirst = false
     /// 已经请求过的起点，避免滚动时重复请求。
     private var requested = 0
@@ -54,7 +54,7 @@ final class CandidateBar: UIView, UICollectionViewDataSource, UICollectionViewDe
         grid.lineColor = style.gridLine
         grid.widthForItem = { [weak self] index in
             guard let self else { return 0 }
-            return width(of: items[index].text)
+            return width(of: items[index])
         }
         collection.backgroundColor = .clear
         collection.showsHorizontalScrollIndicator = false
@@ -96,7 +96,7 @@ final class CandidateBar: UIView, UICollectionViewDataSource, UICollectionViewDe
     }
 
     /// - Parameter highlightsFirst: 首个候选就是按空格会上屏的那个，组字时需要标出来。
-    func show(_ items: [RimeCandidateItem], highlightsFirst: Bool) {
+    func show(_ items: [String], highlightsFirst: Bool) {
         self.items = items
         self.highlightsFirst = highlightsFirst
         requested = 0
@@ -106,7 +106,7 @@ final class CandidateBar: UIView, UICollectionViewDataSource, UICollectionViewDe
     }
 
     /// 起点与现有数量不符说明候选已经换过一批，丢弃这次结果。
-    func append(_ more: [RimeCandidateItem], from start: Int) {
+    func append(_ more: [String], from start: Int) {
         guard start == items.count, start == requested, !more.isEmpty else { return }
         items += more
         collection.insertItems(at: (start..<items.count).map { IndexPath(item: $0, section: 0) })
@@ -118,12 +118,12 @@ final class CandidateBar: UIView, UICollectionViewDataSource, UICollectionViewDe
 
     func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
         let cell = collectionView.dequeueReusableCell(withReuseIdentifier: "candidate", for: indexPath) as! Cell
-        cell.show(items[indexPath.item].text, style: style, offset: contentOffset, isHighlighted: highlightsFirst && indexPath.item == 0)
+        cell.show(items[indexPath.item], style: style, offset: contentOffset, isHighlighted: highlightsFirst && indexPath.item == 0)
         return cell
     }
 
     func collectionView(_ collectionView: UICollectionView, layout: UICollectionViewLayout, sizeForItemAt indexPath: IndexPath) -> CGSize {
-        CGSize(width: min(width(of: items[indexPath.item].text), collectionView.bounds.width), height: rowHeight)
+        CGSize(width: min(width(of: items[indexPath.item]), collectionView.bounds.width), height: rowHeight)
     }
 
     private func width(of text: String) -> CGFloat {

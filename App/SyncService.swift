@@ -81,7 +81,7 @@ final class SyncService {
         for _ in 0..<4 {
             do {
                 return try await merge()
-            } catch is RimeEngine.Failure {
+            } catch RimeEngine.Failure.busy {
                 try await Task.sleep(for: .milliseconds(500))
             }
         }

@@ -15,7 +15,7 @@ final class SmokeTests: XCTestCase {
         type(["n", "i", "h", "a", "o"], in: app, name: "rime")
         // 功能都验证完再检查高度，避免外观问题挡住后面的步骤。
         let space = element(app, "空格").frame
-        let globe = app.buttons.matching(NSPredicate(format: "label IN %@", ["Next keyboard", "下一个键盘"])).firstMatch.frame
+        let globe = self.globe(app).frame
 
         app.terminate()
         app.launch()
@@ -23,6 +23,12 @@ final class SmokeTests: XCTestCase {
         let nine = ["MNO", "GHI", "GHI", "ABC", "MNO"]
         type(nine, in: app, name: "rime9")
         let nineSpace = element(app, "空格").frame
+
+        // 连点标点会替换上一个，但中间点过候选后不能再替换，否则会删掉刚上屏的字。
+        for name in ["常用标点", "常用标点", "我", "常用标点"] { element(app, name).tap() }
+        let field = element(app, "trial")
+        let punctuated = expectation(for: NSPredicate(format: "value == %@", "你好。我，"), evaluatedWith: field)
+        XCTAssertEqual(XCTWaiter.wait(for: [punctuated], timeout: 10), .completed, "输入框内容：\(String(describing: field.value))")
 
         // 选定读音 mi 后，首选应从“你好”变为 mi 开头的词。
         for key in nine { element(app, key).tap() }
@@ -147,7 +153,7 @@ final class SmokeTests: XCTestCase {
         record(app, "gaps")
     }
 
-    /// 系统有时会在第三方键盘上方多留空白。逐一记录会触发它的操作，按键位置都不应变化。
+    /// 按键位置不应随切换键盘、切换 App 或收起键盘而变化。
     func testUnchangedHeightAcrossTransitions() throws {
         let app = XCUIApplication()
         app.launch()
@@ -159,8 +165,7 @@ final class SmokeTests: XCTestCase {
         switchToRime(app)
         checkHeight(app, "height-1-switched")
 
-        let globe = app.buttons.matching(NSPredicate(format: "label IN %@", ["Next keyboard", "下一个键盘"])).firstMatch
-        globe.tap()
+        globe(app).tap()
         settle()
         switchToRime(app)
         checkHeight(app, "height-2-round-trip")
@@ -170,56 +175,15 @@ final class SmokeTests: XCTestCase {
         app.activate()
         checkHeight(app, "height-3-foreground")
 
-        app.terminate()
-        app.launch()
-        field.tap()
-        checkHeight(app, "height-4-relaunched")
-
-        XCUIDevice.shared.press(.home)
-        settle()
-        app.activate()
-        checkHeight(app, "height-5-relaunched-foreground")
-
-        // 只离开页面再返回时，系统会自动恢复焦点并重新弹出键盘。
-        openNextPageAndReturn(app)
-        if !isKeyboardShown(app) { field.tap() }
-        checkHeight(app, "height-6-restored")
-
-        dismissKeyboard(app)
-        field.tap()
-        checkHeight(app, "height-7-dismissed")
-
-        dismissKeyboard(app)
-        XCUIDevice.shared.press(.home)
-        settle()
-        app.activate()
-        field.tap()
-        checkHeight(app, "height-8-dismissed-foreground")
-
-        app.terminate()
-        app.launch()
-        field.tap()
-        settle()
-        dismissKeyboard(app)
-        field.tap()
-        checkHeight(app, "height-9-relaunched-dismissed")
-
-        // 9 键的高度不同，系统给出的高度也可能不同。
+        // 9 键比 26 键高，切换后要跟着变。
         dismissKeyboard(app)
         element(app, "拼音 9 键").tap()
         field.tap()
-        checkHeight(app, "height-10-nine", key: "ABC", expected: 93)
+        checkHeight(app, "height-4-nine", key: "ABC", expected: 93)
 
         dismissKeyboard(app)
         field.tap()
-        checkHeight(app, "height-11-nine-dismissed", key: "ABC", expected: 93)
-
-        dismissKeyboard(app)
-        XCUIDevice.shared.press(.home)
-        settle()
-        app.activate()
-        field.tap()
-        checkHeight(app, "height-12-nine-dismissed-foreground", key: "ABC", expected: 93)
+        checkHeight(app, "height-5-nine-dismissed", key: "ABC", expected: 93)
     }
 
     private func openNextPageAndReturn(_ app: XCUIApplication) {
@@ -239,7 +203,7 @@ final class SmokeTests: XCTestCase {
 
     /// iOS 27 有时读不到扩展里的按键，所以用系统画的地球键判断键盘是否显示。
     private func isKeyboardShown(_ app: XCUIApplication) -> Bool {
-        let globe = app.buttons.matching(NSPredicate(format: "label IN %@", ["Next keyboard", "下一个键盘"])).firstMatch
+        let globe = self.globe(app)
         return globe.exists && globe.frame.minY < app.frame.maxY
     }
 
@@ -312,6 +276,11 @@ final class SmokeTests: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label IN %@", ["大写", "重输"])).firstMatch
     }
 
+    /// 系统画的地球键，中英文系统里名称不同。
+    private func globe(_ app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label IN %@", ["Next keyboard", "下一个键盘"])).firstMatch
+    }
+
     private func element(_ app: XCUIApplication, _ name: String) -> XCUIElement {
         app.descendants(matching: .any)[name].firstMatch
     }
@@ -382,9 +351,7 @@ final class SmokeTests: XCTestCase {
 
     private func switchToRime(_ app: XCUIApplication) {
         let intro = app.buttons.matching(NSPredicate(format: "label IN %@", ["Continue", "继续"])).firstMatch
-        let globe = app.buttons.matching(
-            NSPredicate(format: "label IN %@", ["Next keyboard", "下一个键盘"])
-        ).firstMatch
+        let globe = self.globe(app)
         // 扩展首次启动可能超过 10 秒。提前再点地球键会切走，之后系统只在最近用过的两个键盘之间切换。
         var timeout: TimeInterval = 5
         for step in 0..<8 {

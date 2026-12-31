@@ -59,7 +59,10 @@ final class KeyboardViewController: UIInputViewController {
             haptics.impactOccurred()
             haptics.prepare()
         }
-        candidateBar.onSelect = { [weak self] in self?.session?.select($0) }
+        candidateBar.onSelect = { [weak self] in
+            self?.lastPunctuation = nil
+            self?.session?.select($0)
+        }
         candidateBar.onToggle = { [weak self] in
             guard let self else { return }
             setCandidatesExpanded(!candidateBar.isExpanded)
@@ -70,7 +73,7 @@ final class KeyboardViewController: UIInputViewController {
 
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(hostDidEnterBackground(_:)), name: .NSExtensionHostDidEnterBackground, object: nil)
-        center.addObserver(self, selector: #selector(hostWillEnterForeground(_:)), name: .NSExtensionHostWillEnterForeground, object: nil)
+        center.addObserver(self, selector: #selector(hostWillEnterForeground), name: .NSExtensionHostWillEnterForeground, object: nil)
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -96,7 +99,6 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        log("layout")
         updateHeight()
         let metrics = metrics
         // 横屏时原生键盘不占满屏幕，左右在安全区之外再各留 13pt。
@@ -125,12 +127,10 @@ final class KeyboardViewController: UIInputViewController {
         height = constraint
     }
 
-    /// 键盘高度由系统和扩展共同决定，出错时只能从日志里看到变化过程。
+    /// 各版本系统发送这些事件的顺序和次数不同，切换 App 出错时要靠日志还原。
     private func log(_ event: String) {
         #if DEBUG
-        Logger(subsystem: "dev.sor85.rime", category: "layout").notice("""
-            \(event, privacy: .public) 高 \(self.view.bounds.height) 目标 \(self.metrics.totalHeight)
-            """)
+        Logger(subsystem: "dev.sor85.rime", category: "lifecycle").notice("\(event, privacy: .public)")
         #endif
     }
 
@@ -190,16 +190,17 @@ final class KeyboardViewController: UIInputViewController {
         return Self.controllers.allObjects.contains { $0 !== self && $0.extensionContext === context }
     }
 
-    @objc private func hostWillEnterForeground(_ notification: Notification) {
-        log("foreground 其他 App：\(isFromOtherHost(notification))")
+    @objc private func hostWillEnterForeground() {
+        log("foreground")
+        // 键盘没有收起就切走时，返回后不会再触发 viewWillAppear，要在这里恢复。
         // 不可见的控制器可能是切换键盘后还没有释放的旧控制器，不能再占用引擎。
-        guard !isFromOtherHost(notification), isVisible else { return }
-        startSession()
+        if isVisible { startSession() }
     }
 
     @objc private func hostDidEnterBackground(_ notification: Notification) {
-        log("background 其他 App：\(isFromOtherHost(notification))")
-        if !isFromOtherHost(notification) { stopSession() }
+        let isOther = isFromOtherHost(notification)
+        log("background 其他 App：\(isOther)")
+        if !isOther { stopSession() }
     }
 
     private func stopSession() {
@@ -208,6 +209,7 @@ final class KeyboardViewController: UIInputViewController {
         session.stop()
         clearMarkedText()
         isComposing = false
+        lastPunctuation = nil
         pinyin = []
         pinyinBar.show([])
         candidateBar.show([], highlightsFirst: false)
@@ -310,6 +312,7 @@ final class KeyboardViewController: UIInputViewController {
     private func moveCursor(_ event: KeysView.CursorEvent) {
         switch event {
         case .began(let point, let time):
+            lastPunctuation = nil
             let font = UIFont.preferredFont(forTextStyle: .body)
             var widths: [Character: CGFloat] = [:]
             trackpad = TrackpadGesture(

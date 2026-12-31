@@ -1,16 +1,9 @@
 import CRime
 import Foundation
 
-struct RimeCandidateItem: Equatable {
-    let text: String
-    let comment: String
-}
-
 struct RimeState: Equatable {
-    var schemaID = ""
     var preedit = ""
     var isComposing = false
-    var isASCIIMode = false
 }
 
 /// librime 的 Swift 封装。
@@ -150,8 +143,8 @@ final class RimeEngine {
 
     /// 返回 false 表示引擎不处理该按键，应由键盘直接上屏。
     @discardableResult
-    func process(key: Int32, modifiers: Int32 = 0) -> Bool {
-        isOpen && api.pointee.process_key(session, key, modifiers) != 0
+    func process(key: Int32) -> Bool {
+        isOpen && api.pointee.process_key(session, key, 0) != 0
     }
 
     @discardableResult
@@ -172,7 +165,7 @@ final class RimeEngine {
     /// 正在显示上屏后的联想词。librime 这时也报告为组字状态，但没有任何输入。
     var isPredicting: Bool { isOpen && input.isEmpty && !candidates(limit: 1).isEmpty }
 
-    func setOption(_ name: String, _ value: Bool) {
+    private func setOption(_ name: String, _ value: Bool) {
         if isOpen { api.pointee.set_option(session, name, value ? 1 : 0) }
     }
 
@@ -193,9 +186,7 @@ final class RimeEngine {
         var status = RimeStatus()
         status.data_size = Self.dataSize(RimeStatus.self)
         if api.pointee.get_status(session, &status) != 0 {
-            result.schemaID = status.schema_id.map { String(cString: $0) } ?? ""
             result.isComposing = status.is_composing != 0 && !input.isEmpty
-            result.isASCIIMode = status.is_ascii_mode != 0
             _ = api.pointee.free_status(&status)
         }
 
@@ -209,17 +200,14 @@ final class RimeEngine {
     }
 
     /// 按需读取候选，不受方案每页个数限制。返回的下标可直接传给 `select`。
-    func candidates(from start: Int = 0, limit: Int) -> [RimeCandidateItem] {
+    func candidates(from start: Int = 0, limit: Int) -> [String] {
         guard isOpen, limit > 0 else { return [] }
         var iterator = RimeCandidateListIterator()
         guard api.pointee.candidate_list_from_index(session, &iterator, Int32(start)) != 0 else { return [] }
         defer { api.pointee.candidate_list_end(&iterator) }
-        var items: [RimeCandidateItem] = []
+        var items: [String] = []
         while items.count < limit, api.pointee.candidate_list_next(&iterator) != 0 {
-            items.append(RimeCandidateItem(
-                text: iterator.candidate.text.map { String(cString: $0) } ?? "",
-                comment: iterator.candidate.comment.map { String(cString: $0) } ?? ""
-            ))
+            items.append(iterator.candidate.text.map { String(cString: $0) } ?? "")
         }
         return items
     }

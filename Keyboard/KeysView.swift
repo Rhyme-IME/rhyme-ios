@@ -92,10 +92,10 @@ final class KeysView: UIView {
         guard cursor == nil else { return }
         // Set 没有顺序，同一批到达的触摸要按时间先后处理。
         for touch in touches.sorted(by: { $0.timestamp < $1.timestamp }) {
-            guard let index = nearestKey(to: touch.location(in: self)) else { continue }
             // 快速打字时下一指常在上一指抬起前按下，先让上一个键生效，保证顺序。
+            // 上一个键可能换页，所以要在它生效之后再查这一指按的是哪个键。
             finishPending()
-            press(touch, index)
+            if let index = nearestKey(to: touch.location(in: self)) { press(touch, index) }
         }
     }
 
@@ -163,9 +163,11 @@ final class KeysView: UIView {
     }
 
     private func finishPending() {
-        for (touch, state) in tracking where !state.fired {
+        // 执行动作可能换页并清空触控状态，所以每次重新取。
+        while let (touch, state) = tracking.first(where: { !$0.value.fired }) {
+            let action = keys[state.index].key.action
             release(touch)
-            onAction(keys[state.index].key.action)
+            onAction(action)
         }
     }
 

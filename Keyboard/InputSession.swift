@@ -16,7 +16,7 @@ final class InputSession {
         var commit: String?
         var fallback = Fallback.none
         var state = RimeState()
-        var candidates: [RimeCandidateItem] = []
+        var candidates: [String] = []
         /// 9 键当前可选的音节。
         var pinyin: [String] = []
     }
@@ -72,8 +72,13 @@ final class InputSession {
 
     /// 切换 App 时，另一个键盘控制器可能抢先打开引擎，本会话的引擎随之关闭。
     /// 用户正在哪个键盘上操作，引擎就归哪个，否则按键会被当成引擎不处理而直接上屏字母。
-    private func reclaim() {
-        if !engine.isOpen { _ = open() }
+    ///
+    /// - Returns: 引擎是否一直归本会话。返回 false 时，之前的输入和候选都已失效。
+    @discardableResult
+    private func reclaim() -> Bool {
+        if engine.isOpen { return true }
+        _ = open()
+        return false
     }
 
     /// 同步等待引擎关闭：扩展随时可能被挂起，挂起时不能还持有词库文件锁。
@@ -116,10 +121,7 @@ final class InputSession {
     func select(_ index: Int) {
         queue.async { [self] in
             // 引擎被抢走后，屏幕上的候选已经失效，只刷新，不按序号选词。
-            guard engine.isOpen else {
-                if open() { publish() }
-                return
-            }
+            guard reclaim() else { return publish() }
             if engine.state.isComposing || index < engine.candidates(limit: Self.initialCandidates).count {
                 engine.select(index)
                 publish()
@@ -127,16 +129,15 @@ final class InputSession {
                 let words = idleCandidates()
                 guard words.indices.contains(index) else { return }
                 engine.clear()
-                publish(fallback: .insert(words[index].text))
+                publish(fallback: .insert(words[index]))
             }
         }
     }
 
     /// 没有输入时的候选：先是联想词，后面补常用字词，与原生键盘一样始终有内容。
-    private func idleCandidates() -> [RimeCandidateItem] {
+    private func idleCandidates() -> [String] {
         let predicted = engine.candidates(limit: Self.initialCandidates)
-        let known = Set(predicted.map(\.text))
-        return predicted + Self.commonWords.filter { !known.contains($0) }.map { RimeCandidateItem(text: $0, comment: "") }
+        return predicted + Self.commonWords.filter { !predicted.contains($0) }
     }
 
     private static let commonWords = [
@@ -160,7 +161,7 @@ final class InputSession {
         }
     }
 
-    func loadCandidates(from start: Int, limit: Int, completion: @escaping ([RimeCandidateItem]) -> Void) {
+    func loadCandidates(from start: Int, limit: Int, completion: @escaping ([String]) -> Void) {
         queue.async { [self] in
             let items = engine.state.isComposing ? engine.candidates(from: start, limit: limit) : []
             DispatchQueue.main.async { completion(items) }

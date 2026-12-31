@@ -19,7 +19,7 @@ func check(_ name: String, _ passed: Bool, _ detail: @autoclosure () -> String =
 func type(_ engine: RimeEngine, _ keys: String) -> [String] {
     engine.clear()
     for key in keys.unicodeScalars { engine.process(key: Int32(key.value)) }
-    return engine.candidates(limit: 20).map(\.text)
+    return engine.candidates(limit: 20)
 }
 
 func prebuild() throws {
@@ -47,7 +47,7 @@ func test() throws {
     check("26 键首选", result.first == "你好", "\(result)")
     check("组字状态", pc.state.isComposing && pc.state.preedit.hasPrefix("ni hao"), "\(pc.state)")
     check("候选不受每页个数限制", result.count == 20, "\(result.count)")
-    let tail = pc.candidates(from: 10, limit: 3).map(\.text)
+    let tail = pc.candidates(from: 10, limit: 3)
     check("从中间读取候选", tail == Array(result[10..<13]), "\(tail)")
 
     // 选一个原本靠后的词，之后应当前移。
@@ -134,7 +134,7 @@ func testDesktop() throws {
     phone.clear()
     for key in "546682436".unicodeScalars { phone.process(key: Int32(key.value)) }
     for character in ["靳", "沐", "辰"] {
-        guard let index = phone.candidates(limit: 3000).firstIndex(where: { $0.text == character }) else { break }
+        guard let index = phone.candidates(limit: 3000).firstIndex(of: character) else { break }
         phone.select(index)
     }
     let made = phone.takeCommit()
@@ -169,7 +169,7 @@ func testNinePinyin() throws {
     _ = type(engine, "64426")
     for (syllable, first) in [("mi", "米糕"), ("gan", "蜜柑")] {
         if let next = NinePinyin.applying(syllable, input: engine.input, preedit: engine.state.preedit) { engine.input = next }
-        let result = engine.candidates(limit: 5).map(\.text)
+        let result = engine.candidates(limit: 5)
         check("选 \(syllable) 后首选 \(first)", result.first == first, "\(engine.input) \(result)")
     }
     engine.close()
@@ -242,13 +242,13 @@ func testSessionHandover() {
     old.start(schema: "wanxiang")
     for key in "nihao" { new.send(key) }
     run()
-    check("引擎被抢走后仍能输入中文", last.candidates.first?.text == "你好" && letters.isEmpty, "\(last.candidates.first?.text ?? "无") \(letters)")
+    check("引擎被抢走后仍能输入中文", last.candidates.first == "你好" && letters.isEmpty, "\(last.candidates.first ?? "无") \(letters)")
     new.clear()
     old.start(schema: "wanxiang")
     old.stop()
     for key in "nihao" { new.send(key) }
     run()
-    check("旧键盘停止后仍能输入中文", last.candidates.first?.text == "你好" && letters.isEmpty, "\(last.candidates.first?.text ?? "无") \(letters)")
+    check("旧键盘停止后仍能输入中文", last.candidates.first == "你好" && letters.isEmpty, "\(last.candidates.first ?? "无") \(letters)")
     new.stop()
 }
 
