@@ -37,6 +37,7 @@ final class KeyboardViewController: UIInputViewController {
         // 所以用一个贴满四边的容器承载内容，容器内部仍手动布局。
         content.translatesAutoresizingMaskIntoConstraints = false
         content.backgroundColor = .touchable
+        content.accessibilityIdentifier = "rime.keyboard.content"
         view.addSubview(content)
         NSLayoutConstraint.activate([
             content.topAnchor.constraint(equalTo: view.topAnchor),
@@ -45,6 +46,12 @@ final class KeyboardViewController: UIInputViewController {
             content.trailingAnchor.constraint(equalTo: view.trailingAnchor),
         ])
         [pinyinBar, candidateBar, message, keysView].forEach(content.addSubview)
+        #if EARLY_KEYBOARD_SIZING
+        // 实验：在系统首次询问 fitting size 前就提供固定高度，避免先按默认键盘测量。
+        // 出现时仍重新读取设置，以兼容预加载后切换布局。此处不打开引擎。
+        settings = .load(from: .current())
+        updateHeight()
+        #endif
         pinyinBar.onSelect = { [weak self] in self?.session?.choosePinyin($0) }
 
         keysView.onAction = { [weak self] in self?.perform($0) }

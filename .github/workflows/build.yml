@@ -7,6 +7,10 @@ on:
         description: 使用 Xcode 27 构建，并在 iOS 27.2 模拟器中测试
         type: boolean
         default: false
+      early_keyboard_sizing:
+        description: 仅模拟器提前设置键盘高度，仍有顶部留白时测试失败
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
@@ -112,8 +116,12 @@ jobs:
           xcrun simctl boot "$udid"
           xcrun simctl bootstatus "$udid" -b > /dev/null
           # 模拟器版本需要临时签名，权限声明才会生效。
+          flags=(-derivedDataPath DerivedData CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-)
+          if [[ '${{ inputs.early_keyboard_sizing }}' == 'true' ]]; then
+            flags+=('SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) EARLY_KEYBOARD_SIZING')
+          fi
           xcodebuild build-for-testing -project Rime.xcodeproj -scheme Rime -destination "$destination" \
-            -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- | tail -40
+            "${flags[@]}" | tail -40
           xcrun simctl install "$udid" DerivedData/Build/Products/Debug-iphonesimulator/Rime.app
           # 先脱离 Xcode 启动一次，用来区分模拟器没有就绪和 App 自身打不开。
           mkdir -p "$RUNNER_TEMP/smoke"
