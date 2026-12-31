@@ -164,7 +164,7 @@ final class SmokeTests: XCTestCase {
         element(app, "拼音 26 键").tap()
         element(app, "trial").tap()
         switchToRime(app)
-        for variant in ["baseline", "style", "auto", "refresh", "resize", "dictation", "language"] {
+        for variant in ["baseline", "assistant", "opaque", "compact", "fixed226", "fixed237", "fixed253", "fixed271", "fixed299", "plain"] {
             mode = variant
             app.terminate()
             app.launchEnvironment["GAP_MODE"] = mode
@@ -173,11 +173,12 @@ final class SmokeTests: XCTestCase {
             guard field.waitForExistence(timeout: 15) else { XCTFail("\(mode) 缺少输入框"); continue }
             field.tap()
             guard rimeKey(app).waitForExistence(timeout: 15) else { XCTFail("\(mode) 没有直接恢复 Rime"); switchToRime(app); continue }
-            checkHeight(app, mode + "-before")
+            let expected = CGFloat(Int(mode.dropFirst(5)) ?? 254) - 201
+            checkHeight(app, mode + "-before", expected: expected)
             XCUIDevice.shared.press(.home)
             settle()
             app.activate()
-            checkHeight(app, mode + "-after")
+            checkHeight(app, mode + "-after", expected: expected)
         }
     }
     #endif

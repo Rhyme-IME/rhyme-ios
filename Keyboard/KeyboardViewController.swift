@@ -31,8 +31,8 @@ final class KeyboardViewController: UIInputViewController {
     private lazy var gapMode = (try? String(contentsOf: Storage.current().root.appending(component: "gap-mode"), encoding: .utf8)) ?? "missing"
 
     override func loadView() {
-        if gapMode == "style" {
-            view = UIInputView(frame: .zero, inputViewStyle: .keyboard)
+        if gapMode == "plain" {
+            view = UIView(frame: .zero)
         } else {
             super.loadView()
         }
@@ -43,7 +43,7 @@ final class KeyboardViewController: UIInputViewController {
         let screen = scene.screen.coordinateSpace
         let frame = view.convert(view.bounds, to: screen)
         let guide = view.keyboardLayoutGuide.layoutFrame
-        let info = "mode=\(gapMode) frame=\(frame) guide=\(guide) window=\(window.frame) scene=\(scene.coordinateSpace.bounds) safe=\(view.safeAreaInsets) margins=\(view.layoutMargins)"
+        let info = "mode=\(gapMode) frame=\(frame) guide=\(guide) window=\(window.frame) scene=\(scene.effectiveGeometry.coordinateSpace.bounds) safe=\(view.safeAreaInsets) margins=\(view.layoutMargins)"
         Logger(subsystem: "dev.sor85.rime", category: "gap").notice("\(info, privacy: .public)")
     }
     #endif
@@ -70,8 +70,18 @@ final class KeyboardViewController: UIInputViewController {
         [pinyinBar, candidateBar, message, keysView].forEach(content.addSubview)
         #if GAP_LAB && targetEnvironment(simulator)
         content.accessibilityIdentifier = "rime.keyboard.content.\(gapMode)"
-        if gapMode == "dictation" { hasDictationKey = true }
-        if gapMode == "language" { primaryLanguage = "zh-Hans" }
+        if gapMode == "assistant" {
+            inputAssistantItem.leadingBarButtonGroups = []
+            inputAssistantItem.trailingBarButtonGroups = []
+        }
+        if gapMode == "opaque" {
+            view.backgroundColor = .systemBackground
+            view.isOpaque = true
+        }
+        if gapMode == "compact" { traitOverrides.verticalSizeClass = .compact }
+        if gapMode.hasPrefix("fixed"), let target = Int(gapMode.dropFirst(5)) {
+            gapExtra = CGFloat(target) - KeyboardMetrics.portrait.totalHeight
+        }
         // 粉色上半段越过扩展边界，下半段留在扩展内，作为截图对照。
         let strip = UIView(frame: CGRect(x: 70, y: -15, width: 48, height: 18))
         strip.backgroundColor = .magenta
@@ -121,20 +131,6 @@ final class KeyboardViewController: UIInputViewController {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         #if GAP_LAB && targetEnvironment(simulator)
-        if gapMode == "refresh" {
-            preferredContentSize = CGSize(width: view.bounds.width, height: metrics.totalHeight)
-            view.invalidateIntrinsicContentSize()
-            view.setNeedsUpdateConstraints()
-        }
-        if gapMode == "resize" {
-            gapExtra = 1
-            relayout()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
-                guard let self else { return }
-                gapExtra = 0
-                relayout()
-            }
-        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.75) { [weak self] in self?.measureGap() }
         #endif
         // 系统在窗口上装有屏幕边缘手势，会推迟甚至吞掉靠边按键的触摸。
@@ -170,11 +166,7 @@ final class KeyboardViewController: UIInputViewController {
             if height.constant != metrics.totalHeight { height.constant = metrics.totalHeight }
             return
         }
-        #if GAP_LAB && targetEnvironment(simulator)
-        (view as? UIInputView)?.allowsSelfSizing = gapMode != "auto"
-        #else
         (view as? UIInputView)?.allowsSelfSizing = true
-        #endif
         let constraint = content.heightAnchor.constraint(equalToConstant: metrics.totalHeight)
         // 系统会临时加自己的高度约束，优先级低一级可避免冲突。
         constraint.priority = UILayoutPriority(999)
