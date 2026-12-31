@@ -234,7 +234,17 @@ final class SmokeTests: XCTestCase {
             if intro.exists, intro.isHittable {
                 intro.tap()
             } else if globe.exists {
-                globe.tap()
+                // 短按可能只在最近两个键盘之间来回切换。连续失败时从列表明确选择 Rime。
+                if step >= 2 && step.isMultiple(of: 2) {
+                    globe.press(forDuration: 1)
+                    record(app, "rime-switch-\(step)-list")
+                    let choice = app.descendants(matching: .any).matching(
+                        NSPredicate(format: "label BEGINSWITH[c] %@", "Rime")
+                    ).allElementsBoundByIndex.first { [.button, .staticText, .cell, .menuItem].contains($0.elementType) && $0.frame.minY > app.frame.midY && $0.isHittable }
+                    if let choice { choice.tap() } else { globe.tap() }
+                } else {
+                    globe.tap()
+                }
             } else {
                 // 切换过程中键盘偶尔会整个收起，需要重新聚焦输入框。
                 element(app, "trial").tap()

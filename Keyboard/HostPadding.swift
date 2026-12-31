@@ -1,4 +1,4 @@
-import UIKit
+import Foundation
 
 /// 系统在第三方键盘上方多留的空白。
 ///
@@ -21,8 +21,6 @@ struct HostPadding {
     private var document: UUID?
     /// 键盘已经收起，而不是随宿主 App 退到后台或切换到其他键盘。
     private var isDismissed = false
-    /// 收起之后宿主 App 退到过后台。这时再弹出键盘没有空白，但临时高度与有空白时相同。
-    private var didLeaveWhileDismissed = false
 
     init() {
         var known: [String: Double] = ["402": 444]
@@ -40,10 +38,6 @@ struct HostPadding {
         isDismissed = true
     }
 
-    mutating func enterBackground() {
-        if isDismissed { didLeaveWhileDismissed = true }
-    }
-
     /// - Parameters:
     ///   - own: 扩展自己要求的高度。系统可能直接采用它，这时没有临时高度可供判断。
     ///   - document: 当前输入框。没有临时高度时，仍是同一个输入框说明刚从其他键盘切回来，会有空白；否则沿用上次的结果。
@@ -52,11 +46,6 @@ struct HostPadding {
         self.initialHeight = nil
         let isSameDocument = document != nil && document == self.document
         if let document { self.document = document }
-        if didLeaveWhileDismissed {
-            didLeaveWhileDismissed = false
-            value = 0
-            return
-        }
         guard abs(size.height - own) > 0.5 else {
             if isSameDocument { value = Self.systemKeyboard }
             return

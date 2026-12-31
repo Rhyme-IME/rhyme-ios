@@ -144,6 +144,16 @@ jobs:
           xcrun simctl spawn "$SMOKE_UDID" log show --last 15m --style compact \
             --predicate '(process == "Keyboard" AND messageType >= 16) OR (eventMessage CONTAINS "dev.sor85.rime.keyboard" AND process IN {"runningboardd", "launchd_sim", "ReportCrash", "SpringBoard", "Rime"})' \
             | tail -2000 > "$RUNNER_TEMP/smoke/extension.log" || true
+          # 排查键盘顶部留白用：扩展导出的内部状态、宿主一侧的 UIKit 日志、系统切换 App 时可能发出的通知名。
+          devices=~/Library/Developer/CoreSimulator/Devices/$SMOKE_UDID
+          mkdir -p "$RUNNER_TEMP/smoke/dump"
+          find "$devices/data/Containers" -name 'rime-dump-*.txt' -exec cp {} "$RUNNER_TEMP/smoke/dump/" \; 2>/dev/null || true
+          xcrun simctl spawn "$SMOKE_UDID" log show --last 12m --info --debug --style compact \
+            --predicate 'process IN {"Rime", "Keyboard"} AND subsystem == "com.apple.UIKit" AND category CONTAINS[c] "key"' \
+            | tail -20000 > "$RUNNER_TEMP/smoke/uikit.log" || true
+          root=$(xcrun simctl list runtimes -j | python3 -c 'import json,os,sys; print(next(r["runtimeRoot"] for r in json.load(sys.stdin)["runtimes"] if r["identifier"]==os.environ["SMOKE_RUNTIME"]))') || true
+          find "$root/System/Library/CoreServices/SpringBoard.app" "$root/System/Library/PrivateFrameworks/"{SpringBoard,SpringBoardServices,SpringBoardFoundation,FrontBoard}.framework -type f -size +20k 2>/dev/null \
+            | while read -r f; do strings - "$f" | grep -E '^com\.apple\.[A-Za-z.]+$'; done | sort -u > "$RUNNER_TEMP/smoke/notify-names.txt" || true
           if [ -d "$RUNNER_TEMP/smoke.xcresult" ]; then
             xcrun xcresulttool export attachments --path "$RUNNER_TEMP/smoke.xcresult" --output-path "$RUNNER_TEMP/smoke/test"
           fi

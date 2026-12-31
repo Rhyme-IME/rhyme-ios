@@ -21,25 +21,8 @@ final class KeyboardViewController: UIInputViewController {
     private var height: NSLayoutConstraint?
     /// 切换键盘时系统会重建控制器，所以保存在进程内。
     private static var hostPadding = HostPadding()
-    /// 键盘收起后控制器会被释放，所以由进程监听宿主 App 退到后台。
-    private static let backgroundObserver = NotificationCenter.default.addObserver(
-        forName: .NSExtensionHostDidEnterBackground, object: nil, queue: .main
-    ) { _ in
-        MainActor.assumeIsolated {
-            hostPadding.enterBackground()
-        }
-    }
-    #if DEBUG
-    /// 键盘收起后扩展可能被挂起，需要确认通知何时到达。
-    private static let hostObservers = [
-        Notification.Name.NSExtensionHostWillResignActive, .NSExtensionHostDidEnterBackground,
-        .NSExtensionHostWillEnterForeground, .NSExtensionHostDidBecomeActive,
-    ].map { name in
-        NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
-            Logger(subsystem: "dev.sor85.rime", category: "layout").notice("通知 \(name.rawValue, privacy: .public)")
-        }
-    }
-    #endif
+    private static weak var current: KeyboardViewController?
+    private var isCurrent: Bool { Self.current === self }
     private var isVisible = false
     private lazy var haptics = UIImpactFeedbackGenerator(style: .light, view: view)
 
@@ -85,21 +68,29 @@ final class KeyboardViewController: UIInputViewController {
             self?.session?.loadCandidates(from: start, limit: 50) { self?.candidateBar.append($0, from: start) }
         }
 
-        _ = Self.backgroundObserver
-        #if DEBUG
-        _ = Self.hostObservers
-        #endif
-        // 宿主 App 退到后台时扩展会被挂起，但不会收到 viewWillDisappear。
         let center = NotificationCenter.default
+        #if DEBUG
+        for name in [UIResponder.keyboardWillChangeFrameNotification, UIResponder.keyboardDidChangeFrameNotification] {
+            center.addObserver(self, selector: #selector(reportFrame(_:)), name: name, object: nil)
+        }
+        #endif
         center.addObserver(self, selector: #selector(stopSession), name: .NSExtensionHostDidEnterBackground, object: nil)
         center.addObserver(self, selector: #selector(returnToForeground), name: .NSExtensionHostWillEnterForeground, object: nil)
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        Self.current = self
         isVisible = true
         Self.hostPadding.appear(height: view.bounds.height)
         log("appear")
+        #if DEBUG
+        Diagnostics.reportNotifications("出现")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            guard let self, isVisible, isCurrent else { return }
+            Diagnostics.dump(self, padding: Self.hostPadding.value)
+        }
+        #endif
         updateHeight()
         startSession()
     }
@@ -108,14 +99,19 @@ final class KeyboardViewController: UIInputViewController {
         super.viewWillDisappear(animated)
         isVisible = false
         // 收起键盘时，视图脱离窗口后还会再收到一次；切换键盘和退到后台时不会。
-        if view.window == nil { Self.hostPadding.dismiss() }
+        if isCurrent && view.window == nil { Self.hostPadding.dismiss() }
         log("disappear")
+        #if DEBUG
+        Diagnostics.reportNotifications("消失")
+        #endif
         stopSession()
     }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        Self.hostPadding.layout(size: view.bounds.size, own: metrics.totalHeight, document: documentIdentifier)
+        if isVisible && isCurrent {
+            Self.hostPadding.layout(size: view.bounds.size, own: metrics.totalHeight, document: documentIdentifier)
+        }
         log("layout")
         updateHeight()
         let metrics = metrics
@@ -149,15 +145,21 @@ final class KeyboardViewController: UIInputViewController {
     /// 键盘高度由系统和扩展共同决定，出错时只能从日志里看到变化过程。
     private func log(_ event: String) {
         #if DEBUG
-        // 屏幕坐标可能反映键盘上方有没有留白。
-        let origin = view.window.map { view.convert(CGPoint.zero, to: $0.screen.coordinateSpace) }
+        let accessible = UIAccessibility.convertToScreenCoordinates(view.bounds, in: view).minY
         Logger(subsystem: "dev.sor85.rime", category: "layout").notice("""
             \(event, privacy: .public) 高 \(self.view.bounds.height) 目标 \(self.metrics.totalHeight) 留白 \(Self.hostPadding.value) \
             安全区 \(self.view.safeAreaInsets.top) 文档 \(self.documentIdentifier?.uuidString.prefix(8) ?? "无", privacy: .public) \
-            屏幕位置 \(origin.map { "\($0.y)" } ?? "无", privacy: .public) 场景 \(self.view.window?.windowScene?.session.persistentIdentifier.suffix(8) ?? "无", privacy: .public)
+            无障碍顶 \(accessible)
             """)
         #endif
     }
+
+    #if DEBUG
+    @objc private func reportFrame(_ note: Notification) {
+        guard isCurrent, let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+        Logger(subsystem: "dev.sor85.rime", category: "layout").notice("系统键盘顶 \(frame.minY) 高 \(frame.height)")
+    }
+    #endif
 
     override func viewWillTransition(to size: CGSize, with coordinator: any UIViewControllerTransitionCoordinator) {
         super.viewWillTransition(to: size, with: coordinator)
