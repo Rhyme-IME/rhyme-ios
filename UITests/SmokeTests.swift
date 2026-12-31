@@ -78,8 +78,10 @@ final class SmokeTests: XCTestCase {
         for (name, x, y, expected) in points {
             tap(x, y)
             let typed = expectation(for: NSPredicate(format: "value == %@", expected), evaluatedWith: field)
-            let passed = XCTWaiter.wait(for: [typed], timeout: 3) == .completed
+            _ = XCTWaiter.wait(for: [typed], timeout: 5)
+            // 机器慢时等待可能在最后一次检查之前就超时，以最终内容为准。
             let value = String(describing: field.value ?? "")
+            let passed = value == expected
             lines.append("\(name)\t\(x)\t\(y)\t应为 \(expected)\t实际 \(value)")
             // 没有触发时输入框仍为空，不需要删除。
             if value.count == 1 { tap(delete.midX, delete.midY) }

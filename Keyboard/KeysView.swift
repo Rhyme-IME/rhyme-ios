@@ -301,6 +301,8 @@ private final class KeyView: UIView {
     var key: Key? { didSet { if key != oldValue { updateContent() } } }
 
     private let style: KeyStyle
+    /// 滤镜会作用于整个子树，所以底色要与文字分开。
+    private let fill = KeyFillView()
     private let label = GlyphView()
     private let icon = UIImageView()
     private let badge = UILabel()
@@ -313,8 +315,8 @@ private final class KeyView: UIView {
         isUserInteractionEnabled = false
         isAccessibilityElement = true
         accessibilityTraits = .keyboardKey
-        layer.cornerRadius = style.cornerRadius
-        layer.cornerCurve = .continuous
+        fill.layer.cornerRadius = style.cornerRadius
+        addSubview(fill)
         icon.contentMode = .center
         icon.preferredSymbolConfiguration = style.symbolConfiguration
         addSubview(label)
@@ -331,6 +333,7 @@ private final class KeyView: UIView {
         super.layoutSubviews()
         // 基线是相对参考键高量得的，键帽高度不同时保持与中心的距离。
         let reference = key?.isNine == true ? KeyStyle.nineReferenceHeight : KeyStyle.referenceHeight
+        fill.frame = bounds
         label.frame = bounds
         label.origin = CGPoint(x: bounds.midX + metrics.dx, y: bounds.midY + (metrics.baseline - reference / 2) * scale)
         let size = badge.intrinsicContentSize
@@ -370,7 +373,12 @@ private final class KeyView: UIView {
 
     private func updateBackground() {
         guard let key else { return }
-        backgroundColor = isBlank ? style.cursorBackground : style.background(key, pressed: isPressed)
+        fill.backgroundColor = isBlank ? style.cursorBackground : style.background(key, pressed: isPressed)
+        fill.isPlain = !isBlank && !isPressed && key.role != .prominent
+        #if DEBUG
+        // 临时：用黑色底验证滤镜在扩展里是否真的生效，生效时键帽仍应是白色。
+        if fill.isPlain, traitCollection.userInterfaceStyle != .dark, fill.layer.filters != nil { fill.backgroundColor = .black }
+        #endif
         // 原生按住删除键时图标变为实心。
         if key.action == .backspace, case .symbol(let name) = key.face {
             icon.image = UIImage(systemName: isPressed ? name + ".fill" : name)
