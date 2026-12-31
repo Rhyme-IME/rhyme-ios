@@ -156,6 +156,7 @@ struct SyncView: View {
                 }
                 if let message = sync.renameError {
                     Text(message).foregroundStyle(.red)
+                        .accessibilityIdentifier("rename-error")
                 }
             } footer: {
                 Text("只用于显示，与 rime-webdav 网页中的设备名称相同。在网页中修改后，本机下次同步时更新。")

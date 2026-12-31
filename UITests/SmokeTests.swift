@@ -255,6 +255,45 @@ final class SmokeTests: XCTestCase {
         XCTAssertEqual(toggle.value as? String, "1", "“\(name)”没有打开")
     }
 
+    /// 连接失败时要显示原因并能重试，没有设置服务器时不能修改名称。
+    func testRenameDevice() throws {
+        let app = XCUIApplication()
+        // 用启动参数带入同步设置，避免经过键盘输入。端口 1 上没有服务，连接会立即失败。
+        launch(app, server: "http://127.0.0.1:1")
+        open("WebDAV 同步", in: app)
+        let rename = app.buttons["修改本机名称"]
+        XCTAssertTrue(rename.waitForExistence(timeout: 10), "找不到“修改本机名称”")
+        // 启动时会自动同步，结束后才能修改名称。
+        let enabled = expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: rename)
+        XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 30), .completed, "设置服务器后仍不能修改名称")
+        rename.tap()
+        let alert = app.alerts["修改本机名称"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 10), "没有弹出名称输入框")
+        alert.textFields.firstMatch.typeText("123")
+        record(app, "rename-alert")
+        alert.buttons["保存"].tap()
+        let failed = element(app, "rename-error").waitForExistence(timeout: 20)
+        record(app, "rename-failed")
+        XCTAssertTrue(failed, "没有显示保存失败的原因")
+        XCTAssertTrue(rename.isEnabled, "保存失败后不能重试")
+        XCTAssertFalse(app.staticTexts["123"].exists, "保存失败时不应显示新名称")
+
+        app.terminate()
+        launch(app, server: "")
+        open("WebDAV 同步", in: app)
+        XCTAssertTrue(rename.waitForExistence(timeout: 10), "找不到“修改本机名称”")
+        XCTAssertFalse(rename.isEnabled, "没有设置服务器时不应能修改名称")
+        // 离开页面时会保存设置，恢复成没有服务器的状态，不影响其他用例。
+        app.navigationBars.buttons.firstMatch.tap()
+        settle()
+    }
+
+    private func launch(_ app: XCUIApplication, server: String) {
+        let json = #"{"server":"\#(server)","username":"","directory":"Rime/sync","deviceID":"iphone-test"}"#
+        app.launchArguments = ["-sync-configuration", "<" + Data(json.utf8).map { String(format: "%02x", $0) }.joined() + ">"]
+        app.launch()
+    }
+
     private func openNextPageAndReturn(_ app: XCUIApplication) {
         let link = app.buttons["开源许可"]
         for _ in 0..<5 where !(link.exists && link.isHittable) { scrollDown(app) }
@@ -404,13 +443,16 @@ final class SmokeTests: XCTestCase {
                 if row.exists, row.isHittable {
                     record(settings, "settings-\(step)")
                     let page = navigationBars(settings)
-                    // 设置刚启动时可能不响应点按，页面没有变化就再点一次。
-                    for _ in 0..<3 {
+                    // 设置刚启动时可能不响应点按，iOS 27 底部的搜索栏也会挡住最后一行。页面没有变化就往上滚一点再点。
+                    for _ in 0..<4 {
                         row.tap()
                         settle()
-                        if navigationBars(settings) != page || !row.exists || !row.isHittable { return }
+                        if navigationBars(settings) != page || !row.exists { return }
+                        scrollDown(settings)
+                        settle()
                     }
-                    return
+                    record(settings, "settings-\(step)-stuck")
+                    return XCTFail("点按后页面没有变化：\(names[0])（\(step)）")
                 }
             }
             // 首次先等待页面加载，之后再滚动查找。
