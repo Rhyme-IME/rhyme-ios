@@ -7,6 +7,10 @@ on:
         description: 使用 Xcode 27 构建，并在 iOS 27.2 模拟器中测试
         type: boolean
         default: false
+      only:
+        description: 只运行一个用例并重复 5 次，例如 testSwitchingAppsAndCursor，留空运行全部
+        type: string
+        default: ""
   push:
     branches: [main]
     paths:
@@ -21,7 +25,7 @@ on:
       - ".github/workflows/build.yml"
 
 concurrency:
-  group: build-${{ github.ref }}-${{ inputs.ios27 }}
+  group: build-${{ github.ref }}-${{ inputs.ios27 }}-${{ inputs.only }}
   cancel-in-progress: true
 
 permissions:
@@ -34,6 +38,7 @@ jobs:
     timeout-minutes: 90
     env:
       DEVELOPER_DIR: /Applications/${{ inputs.ios27 && 'Xcode_27.2' || 'Xcode_26.6' }}.app/Contents/Developer
+      SMOKE_ONLY: ${{ inputs.only }}
       SMOKE_DEVICE: ${{ inputs.ios27 && 'iPhone 18 Pro' || 'iPhone 17 Pro' }}
       SMOKE_RUNTIME: com.apple.CoreSimulator.SimRuntime.${{ inputs.ios27 && 'iOS-27-2' || 'iOS-26-5' }}
     steps:
@@ -130,20 +135,26 @@ jobs:
           xcrun simctl io "$udid" screenshot "$RUNNER_TEMP/smoke/launch.png" || true
           [ $launched = 1 ] || { echo "::error::App 无法在模拟器中启动"; exit 1; }
           xcrun simctl terminate "$udid" dev.sor85.rime || true
+          selection=()
+          if [ -n "$SMOKE_ONLY" ]; then
+            selection=(-only-testing:"RimeUITests/SmokeTests/$SMOKE_ONLY" -test-iterations 5)
+          fi
           # 第三方键盘由测试在系统设置中启用，直接写 AppleKeyboards 不会生效。
           xcodebuild test-without-building -project Rime.xcodeproj -scheme Rime -destination "$destination" \
-            -derivedDataPath DerivedData -parallel-testing-enabled NO \
+            -derivedDataPath DerivedData -parallel-testing-enabled NO ${selection[@]+"${selection[@]}"} \
             -resultBundlePath "$RUNNER_TEMP/smoke.xcresult" | tee "$RUNNER_TEMP/smoke/xcodebuild.log" | grep -vE "Find the|Requesting snapshot|Checking existence" | tail -400
 
       - name: 导出冒烟测试截图
         if: always()
         run: |
           mkdir -p "$RUNNER_TEMP/smoke"
-          xcrun simctl spawn "$SMOKE_UDID" log show --last 15m --predicate 'subsystem == "dev.sor85.rime"' > "$RUNNER_TEMP/smoke/keyboard.log" || true
+          xcrun simctl spawn "$SMOKE_UDID" log show --last 90m --predicate 'subsystem == "dev.sor85.rime"' > "$RUNNER_TEMP/smoke/keyboard.log" || true
           # 扩展启动失败时不会有自己的日志，要看系统对该进程的记录。
-          xcrun simctl spawn "$SMOKE_UDID" log show --last 15m --style compact \
+          xcrun simctl spawn "$SMOKE_UDID" log show --last 90m --style compact \
             --predicate '(process == "Keyboard" AND messageType >= 16) OR (eventMessage CONTAINS "dev.sor85.rime.keyboard" AND process IN {"runningboardd", "launchd_sim", "ReportCrash", "SpringBoard", "Rime"})' \
-            | tail -2000 > "$RUNNER_TEMP/smoke/extension.log" || true
+            | tail -40000 > "$RUNNER_TEMP/smoke/extension.log" || true
+          # 键盘进程为什么结束，只有系统的记录里有。
+          grep -iE "exited|terminat|jetsam|crash|watchdog" "$RUNNER_TEMP/smoke/extension.log" > "$RUNNER_TEMP/smoke/exits.log" || true
           if [ -d "$RUNNER_TEMP/smoke.xcresult" ]; then
             xcrun xcresulttool export attachments --path "$RUNNER_TEMP/smoke.xcresult" --output-path "$RUNNER_TEMP/smoke/test"
           fi
