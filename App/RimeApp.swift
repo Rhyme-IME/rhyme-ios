@@ -9,6 +9,11 @@ struct RimeApp: App {
 
     init() {
         let storage = Storage.current()
+        #if GAP_LAB && targetEnvironment(simulator)
+        if let mode = ProcessInfo.processInfo.environment["GAP_MODE"], storage.isShared {
+            try? Data(mode.utf8).write(to: storage.root.appending(component: "gap-mode"), options: .atomic)
+        }
+        #endif
         self.storage = storage
         _sync = State(initialValue: SyncService(storage: storage))
         _model = State(initialValue: ModelStore(storage: storage))

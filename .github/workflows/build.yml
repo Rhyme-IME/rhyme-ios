@@ -7,8 +7,8 @@ on:
         description: 使用 Xcode 27 构建，并在 iOS 27.2 模拟器中测试
         type: boolean
         default: false
-      early_keyboard_sizing:
-        description: 仅模拟器提前设置键盘高度，仍有顶部留白时测试失败
+      gap_lab:
+        description: 仅模拟器运行顶部留白对照实验
         type: boolean
         default: false
   push:
@@ -117,8 +117,8 @@ jobs:
           xcrun simctl bootstatus "$udid" -b > /dev/null
           # 模拟器版本需要临时签名，权限声明才会生效。
           flags=(-derivedDataPath DerivedData CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-)
-          if [[ '${{ inputs.early_keyboard_sizing }}' == 'true' ]]; then
-            flags+=('SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) EARLY_KEYBOARD_SIZING')
+          if [[ '${{ inputs.gap_lab }}' == 'true' ]]; then
+            flags+=('SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) GAP_LAB')
           fi
           xcodebuild build-for-testing -project Rime.xcodeproj -scheme Rime -destination "$destination" \
             "${flags[@]}" | tail -40
@@ -139,15 +139,19 @@ jobs:
           [ $launched = 1 ] || { echo "::error::App 无法在模拟器中启动"; exit 1; }
           xcrun simctl terminate "$udid" dev.sor85.rime || true
           # 第三方键盘由测试在系统设置中启用，直接写 AppleKeyboards 不会生效。
+          tests=(-parallel-testing-enabled NO)
+          if [[ '${{ inputs.gap_lab }}' == 'true' ]]; then
+            tests+=(-only-testing:RimeUITests/SmokeTests/testGapLab)
+          fi
           xcodebuild test-without-building -project Rime.xcodeproj -scheme Rime -destination "$destination" \
-            -derivedDataPath DerivedData -parallel-testing-enabled NO \
+            -derivedDataPath DerivedData "${tests[@]}" \
             -resultBundlePath "$RUNNER_TEMP/smoke.xcresult" | tee "$RUNNER_TEMP/smoke/xcodebuild.log" | grep -vE "Find the|Requesting snapshot|Checking existence" | tail -400
 
       - name: 导出冒烟测试截图
         if: always()
         run: |
           mkdir -p "$RUNNER_TEMP/smoke"
-          xcrun simctl spawn "$SMOKE_UDID" log show --last 15m --predicate 'subsystem == "dev.sor85.rime"' > "$RUNNER_TEMP/smoke/keyboard.log" || true
+          xcrun simctl spawn "$SMOKE_UDID" log show --last 45m --predicate 'subsystem == "dev.sor85.rime"' > "$RUNNER_TEMP/smoke/keyboard.log" || true
           # 扩展启动失败时不会有自己的日志，要看系统对该进程的记录。
           xcrun simctl spawn "$SMOKE_UDID" log show --last 15m --style compact \
             --predicate '(process == "Keyboard" AND messageType >= 16) OR (eventMessage CONTAINS "dev.sor85.rime.keyboard" AND process IN {"runningboardd", "launchd_sim", "ReportCrash", "SpringBoard", "Rime"})' \

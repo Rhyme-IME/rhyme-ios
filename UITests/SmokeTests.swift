@@ -153,6 +153,35 @@ final class SmokeTests: XCTestCase {
         record(app, "gaps")
     }
 
+    #if GAP_LAB
+    private var mode = "baseline"
+    func testGapLab() throws {
+        continueAfterFailure = true
+        let app = XCUIApplication()
+        app.launchEnvironment["GAP_MODE"] = mode
+        app.launch()
+        try enableKeyboard(from: app)
+        element(app, "拼音 26 键").tap()
+        element(app, "trial").tap()
+        switchToRime(app)
+        for variant in ["baseline", "style", "auto", "refresh", "resize", "dictation", "language"] {
+            mode = variant
+            app.terminate()
+            app.launchEnvironment["GAP_MODE"] = mode
+            app.launch()
+            let field = element(app, "trial")
+            guard field.waitForExistence(timeout: 15) else { XCTFail("\(mode) 缺少输入框"); continue }
+            field.tap()
+            guard rimeKey(app).waitForExistence(timeout: 15) else { XCTFail("\(mode) 没有直接恢复 Rime"); switchToRime(app); continue }
+            checkHeight(app, mode + "-before")
+            XCUIDevice.shared.press(.home)
+            settle()
+            app.activate()
+            checkHeight(app, mode + "-after")
+        }
+    }
+    #endif
+
     /// 按键位置不应随切换键盘、切换 App 或收起键盘而变化。
     func testUnchangedHeightAcrossTransitions() throws {
         let app = XCUIApplication()
@@ -175,19 +204,7 @@ final class SmokeTests: XCTestCase {
         app.activate()
         checkHeight(app, "height-3-foreground")
 
-        #if EARLY_KEYBOARD_SIZING
-        // FB24460699：重启宿主清除上一次切换键盘的影响。两次测量之间保持焦点，不点地球键。
-        app.terminate()
-        app.launch()
-        guard field.waitForExistence(timeout: 20) else { return XCTFail("重新启动后找不到输入框") }
-        field.tap()
-        guard rimeKey(app).waitForExistence(timeout: 20) else { return XCTFail("重启后未直接恢复 Rime") }
-        checkHeight(app, "height-fb-before")
-        XCUIDevice.shared.press(.home)
-        settle()
-        app.activate()
-        checkHeight(app, "height-fb-after")
-        #endif
+
 
         // 9 键比 26 键高，切换后要跟着变。
         dismissKeyboard(app)
@@ -408,11 +425,16 @@ final class SmokeTests: XCTestCase {
         // 逐个查询元素时界面可能已经变化，所以从一次快照中读取全部位置。
         guard let root = try? app.snapshot() else { return XCTFail("\(name)：读不到界面") }
         var tops: [CGFloat] = [], pending: [any XCUIElementSnapshot] = [root]
-        var contentTop: CGFloat?
+        // iOS 27 的 app.snapshot() 对扩展子树返回局部坐标，和上面读取按键一样直接查询屏幕坐标。
+        #if GAP_LAB
+        let content = element(app, "rime.keyboard.content." + mode)
+        #else
+        let content = element(app, "rime.keyboard.content")
+        #endif
+        let contentTop = content.exists ? content.frame.minY : nil
         while let item = pending.popLast() {
             pending += item.children
             let frame = item.frame
-            if item.identifier == "rime.keyboard.content" { contentTop = frame.minY }
             if frame.width == width, frame.maxY >= height - 1, frame.minY > height * 0.4, frame.minY < keyTop { tops.append(frame.minY) }
         }
         guard let top = tops.min() else { return XCTFail("\(name)：找不到键盘底板") }
@@ -421,11 +443,11 @@ final class SmokeTests: XCTestCase {
             XCTAssertEqual(keyTop - contentTop, expected, accuracy: 1.5, "\(name)：扩展内部高度变化")
             print("KEYBOARD_GAP \(name) 底板=\(top) 扩展=\(contentTop) 首行=\(keyTop) 留白=\(contentTop - top)")
         }
-        let distance = keyTop - top
-        #if EARLY_KEYBOARD_SIZING
-        XCTAssertNotNil(contentTop, "\(name)：无法确认扩展顶边")
-        XCTAssertEqual(distance, expected, accuracy: 1.5, "\(name)：提前设置高度后仍有留白")
+        #if GAP_LAB
+        guard let contentTop else { return XCTFail("\(name)：未加载指定实验或无法读取扩展") }
+        XCTAssertEqual(contentTop, top, accuracy: 1.5, "\(name)：仍有系统留白")
         #else
+        let distance = keyTop - top
         XCTAssertTrue([expected, expected + 17].contains { abs(distance - $0) <= 1.5 }, "\(name)：第一行按键到键盘顶边 \(distance)pt")
         #endif
     }

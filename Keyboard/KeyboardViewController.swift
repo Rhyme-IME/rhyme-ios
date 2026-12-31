@@ -26,6 +26,28 @@ final class KeyboardViewController: UIInputViewController {
 
     // MARK: 生命周期
 
+    #if GAP_LAB && targetEnvironment(simulator)
+    private var gapExtra: CGFloat = 0
+    private lazy var gapMode = (try? String(contentsOf: Storage.current().root.appending(component: "gap-mode"), encoding: .utf8)) ?? "missing"
+
+    override func loadView() {
+        if gapMode == "style" {
+            view = UIInputView(frame: .zero, inputViewStyle: .keyboard)
+        } else {
+            super.loadView()
+        }
+    }
+
+    private func measureGap() {
+        guard isVisible, let window = view.window, let scene = window.windowScene else { return }
+        let screen = scene.screen.coordinateSpace
+        let frame = view.convert(view.bounds, to: screen)
+        let guide = view.keyboardLayoutGuide.layoutFrame
+        let info = "mode=\(gapMode) frame=\(frame) guide=\(guide) window=\(window.frame) scene=\(scene.coordinateSpace.bounds) safe=\(view.safeAreaInsets) margins=\(view.layoutMargins)"
+        Logger(subsystem: "dev.sor85.rime", category: "gap").notice("\(info, privacy: .public)")
+    }
+    #endif
+
     override func viewDidLoad() {
         super.viewDidLoad()
         Self.controllers.add(self)
@@ -46,11 +68,16 @@ final class KeyboardViewController: UIInputViewController {
             content.trailingAnchor.constraint(equalTo: view.trailingAnchor),
         ])
         [pinyinBar, candidateBar, message, keysView].forEach(content.addSubview)
-        #if EARLY_KEYBOARD_SIZING
-        // 实验：在系统首次询问 fitting size 前就提供固定高度，避免先按默认键盘测量。
-        // 出现时仍重新读取设置，以兼容预加载后切换布局。此处不打开引擎。
-        settings = .load(from: .current())
-        updateHeight()
+        #if GAP_LAB && targetEnvironment(simulator)
+        content.accessibilityIdentifier = "rime.keyboard.content.\(gapMode)"
+        if gapMode == "dictation" { hasDictationKey = true }
+        if gapMode == "language" { primaryLanguage = "zh-Hans" }
+        // 粉色上半段越过扩展边界，下半段留在扩展内，作为截图对照。
+        let strip = UIView(frame: CGRect(x: 70, y: -15, width: 48, height: 18))
+        strip.backgroundColor = .magenta
+        strip.isUserInteractionEnabled = false
+        content.addSubview(strip)
+        _ = view.keyboardLayoutGuide
         #endif
         pinyinBar.onSelect = { [weak self] in self?.session?.choosePinyin($0) }
 
@@ -93,6 +120,23 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        #if GAP_LAB && targetEnvironment(simulator)
+        if gapMode == "refresh" {
+            preferredContentSize = CGSize(width: view.bounds.width, height: metrics.totalHeight)
+            view.invalidateIntrinsicContentSize()
+            view.setNeedsUpdateConstraints()
+        }
+        if gapMode == "resize" {
+            gapExtra = 1
+            relayout()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+                guard let self else { return }
+                gapExtra = 0
+                relayout()
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.75) { [weak self] in self?.measureGap() }
+        #endif
         // 系统在窗口上装有屏幕边缘手势，会推迟甚至吞掉靠边按键的触摸。
         view.window?.gestureRecognizers?.forEach { $0.delaysTouchesBegan = false }
     }
@@ -126,7 +170,11 @@ final class KeyboardViewController: UIInputViewController {
             if height.constant != metrics.totalHeight { height.constant = metrics.totalHeight }
             return
         }
+        #if GAP_LAB && targetEnvironment(simulator)
+        (view as? UIInputView)?.allowsSelfSizing = gapMode != "auto"
+        #else
         (view as? UIInputView)?.allowsSelfSizing = true
+        #endif
         let constraint = content.heightAnchor.constraint(equalToConstant: metrics.totalHeight)
         // 系统会临时加自己的高度约束，优先级低一级可避免冲突。
         constraint.priority = UILayoutPriority(999)
@@ -163,6 +211,9 @@ final class KeyboardViewController: UIInputViewController {
         var metrics: KeyboardMetrics = settings.layout == .nine && page != .symbols ? .ninePortrait : .portrait
         // 有主屏幕按钮的机型，键盘下方没有系统的地球键区域，末行要与屏幕底边留出距离。
         if needsInputModeSwitchKey { metrics.insets.bottom = 3 }
+        #if GAP_LAB && targetEnvironment(simulator)
+        metrics.candidateHeight += gapExtra
+        #endif
         return metrics
     }
 
