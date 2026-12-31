@@ -91,6 +91,23 @@ final class SmokeTests: XCTestCase {
         dismissKeyboard(app)
         field.tap()
         checkHeight(app, "height-9-relaunched-dismissed")
+
+        // 9 键的高度不同，系统给出的高度也可能不同。
+        dismissKeyboard(app)
+        element(app, "拼音 9 键").tap()
+        field.tap()
+        checkHeight(app, "height-10-nine", key: "ABC", expected: 93)
+
+        dismissKeyboard(app)
+        field.tap()
+        checkHeight(app, "height-11-nine-dismissed", key: "ABC", expected: 93)
+
+        dismissKeyboard(app)
+        XCUIDevice.shared.press(.home)
+        settle()
+        app.activate()
+        field.tap()
+        checkHeight(app, "height-12-nine-dismissed-foreground", key: "ABC", expected: 93)
     }
 
     private func openNextPageAndReturn(_ app: XCUIApplication) {
@@ -113,10 +130,10 @@ final class SmokeTests: XCTestCase {
     }
 
     /// 系统键盘底板是键盘窗口里最靠上的满宽视图，从它的顶边量到第一行按键。
-    private func checkHeight(_ app: XCUIApplication, _ name: String) {
+    private func checkHeight(_ app: XCUIApplication, _ name: String, key label: String = "q", expected: CGFloat = 53) {
         settle()
         record(app, name)
-        let key = element(app, "q")
+        let key = element(app, label)
         guard key.exists else { return XCTFail("\(name)：键盘没有出现") }
         // 扩展崩溃后系统会换回自带键盘，它的高度本来就正确。
         guard element(app, "切换到英文").exists else { return XCTFail("\(name)：显示的不是 Rime 键盘") }
@@ -130,7 +147,7 @@ final class SmokeTests: XCTestCase {
             if frame.width == width, frame.maxY >= height - 1, frame.minY > height * 0.4, frame.minY < key.frame.minY { tops.append(frame.minY) }
         }
         guard let top = tops.min() else { return XCTFail("\(name)：找不到键盘底板") }
-        XCTAssertEqual(key.frame.minY - top, 53, accuracy: 1.5, "\(name)：第一行按键到键盘顶边的距离与原生不同")
+        XCTAssertEqual(key.frame.minY - top, expected, accuracy: 1.5, "\(name)：第一行按键到键盘顶边的距离与原生不同")
     }
 
     /// 切到 Rime，输入 ni hao，选择候选并确认上屏。
@@ -195,7 +212,8 @@ final class SmokeTests: XCTestCase {
         record(settings, "settings-8-done")
         XCTAssertEqual(toggle.value as? String, "1", "“允许完全访问”没有打开")
         Self.isKeyboardEnabled = true
-        app.activate()
+        // 改动键盘设置后，系统可能结束 App，这时无法切回，只能重新启动。
+        app.launch()
     }
 
     /// 行的文字可能在单元格上，也可能在其中的子元素上；后面还可能跟着数量或省略号。
