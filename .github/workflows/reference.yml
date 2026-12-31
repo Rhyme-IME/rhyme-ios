@@ -6,7 +6,7 @@ on:
       layout:
         description: 采集哪种布局
         type: choice
-        options: [all, full, nine]
+        options: [all, full, nine, touch]
         default: all
 
 permissions:
@@ -61,10 +61,14 @@ jobs:
               -resultBundlePath "$RUNNER_TEMP/$name-$appearance.xcresult" | tail -80 || status=1
           }
           tests=ReferenceUITests/CaptureTests
+          if [ "$LAYOUT" = touch ]; then
+            capture touch light -only-testing:$tests/testKeyLayers -only-testing:$tests/testTouchAreas
+            exit $status
+          fi
           # 9 键由测试在系统设置中启用，之后 26 键不再可用，所以放在最后。
           if [ "$LAYOUT" != nine ]; then
             for appearance in light dark; do
-              capture full "$appearance" -skip-testing:$tests/testPinyin9 -skip-testing:$tests/testPinyin9Landscape
+              capture full "$appearance" -skip-testing:$tests/testTouchAreas -skip-testing:$tests/testPinyin9 -skip-testing:$tests/testPinyin9Landscape
             done
           fi
           if [ "$LAYOUT" != full ]; then

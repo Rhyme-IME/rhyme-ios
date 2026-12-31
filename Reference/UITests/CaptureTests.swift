@@ -88,6 +88,70 @@ final class CaptureTests: XCTestCase {
         }
     }
 
+    func testKeyLayers() throws {
+        let app = launch("sw=Pinyin-Simplified")
+        app.buttons["dump"].tap()
+        settle()
+        let text = app.buttons["dump"].value as? String ?? ""
+        let attachment = XCTAttachment(string: text)
+        attachment.name = "layers-\(appearance)"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        XCTAssertFalse(text.isEmpty, "没有读到图层")
+    }
+
+    /// 逐点点按 26 键，记录每个位置实际触发哪个键。无障碍坐标不一定等于触发范围，所以要实测。
+    func testTouchAreas() throws {
+        let app = launch("sw=Pinyin-Simplified")
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        func tap(_ x: Double, _ y: Double) { origin.withOffset(CGVector(dx: x, dy: y)).tap() }
+        let input = app.textViews["input"], reset = app.buttons["reset"]
+
+        /// 每次都从“x”开始，避免官方键盘根据上文修正落点。
+        func probe(_ x: Double, _ y: Double) -> String {
+            reset.tap()
+            tap(x, y)
+            var text = input.value as? String ?? ""
+            if text != "x" { return text.isEmpty ? "删除" : String(text.dropFirst()) }
+            // 没有变化时再点一次 q，区分换页、大写和没有触发。
+            tap(24, 620)
+            text = input.value as? String ?? ""
+            switch text {
+            case "xq": return "无"
+            case "xQ": return "大写"
+            case "x1":
+                tap(28, 779)
+                return "123"
+            default:
+                app.terminate()
+                app.launch()
+                _ = app.keyboards.firstMatch.waitForExistence(timeout: 20)
+                settle()
+                return "未知 \(text)"
+            }
+        }
+
+        var lines: [String] = []
+        func scan(_ name: String, _ points: [(Double, Double)]) {
+            for (x, y) in points { lines.append("\(name)\t\(x)\t\(y)\t\(probe(x, y).debugDescription)") }
+        }
+        func range(_ from: Double, _ to: Double, _ step: Double) -> [Double] { Array(stride(from: from, through: to, by: step)) }
+        scan("竖向中部", range(586, 824, 2).map { (172, $0) })
+        scan("竖向左边缘", range(590, 798, 6).map { (3, $0) })
+        scan("第一行 q|w", range(36, 52, 1).map { ($0, 620) })
+        scan("第一行右边缘", range(393, 401, 2).map { ($0, 620) })
+        scan("第二行左侧", range(1, 34, 3).map { ($0, 673) })
+        scan("第二行右侧", range(368, 401, 3).map { ($0, 673) })
+        scan("第三行左侧", range(44, 76, 2).map { ($0, 727) })
+        scan("第三行右侧", range(330, 360, 2).map { ($0, 727) })
+        scan("第四行空格|换行", range(290, 312, 2).map { ($0, 779) })
+        let attachment = XCTAttachment(string: lines.joined(separator: "\n"))
+        attachment.name = "touch-areas"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        print(lines.map { "TOUCH\t" + $0 }.joined(separator: "\n"))
+    }
+
     func testExpandedCandidates() throws {
         let app = launch("sw=Pinyin-Simplified")
         for key in ["n", "i"] { tap(app, [key]) }

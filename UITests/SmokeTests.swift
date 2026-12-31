@@ -43,6 +43,48 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(settings.wait(for: .runningForeground, timeout: 20), "没有打开系统设置")
     }
 
+    /// 按键之间的空隙和键盘边缘也要能触发按键。系统会丢掉落在扩展透明像素上的触摸，只有真正点按才能发现。
+    func testTypesInGaps() throws {
+        let app = XCUIApplication()
+        app.launch()
+        XCTAssertTrue(app.buttons["打开系统设置"].waitForExistence(timeout: 20), "App 没有启动")
+        try enableKeyboard(from: app)
+        element(app, "拼音 26 键").tap()
+        let field = element(app, "trial")
+        field.tap()
+        switchToRime(app)
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        func tap(_ x: CGFloat, _ y: CGFloat) { origin.withOffset(CGVector(dx: x, dy: y)).tap() }
+        let q = element(app, "q").frame, t = element(app, "t").frame, a = element(app, "a").frame
+        let l = element(app, "l").frame, z = element(app, "z").frame, m = element(app, "m").frame
+        let delete = element(app, "删除").frame
+        let points: [(String, CGFloat, CGFloat, String)] = [
+            ("键帽中心", t.midX, t.midY, "t"),
+            ("左右两键之间", t.maxX + 2, t.midY, "t"),
+            ("第一行下方", t.midX, t.maxY + 3, "t"),
+            ("第二行下方", a.midX, a.maxY + 3, "a"),
+            ("第一行上方", t.midX, t.minY - 4, "t"),
+            ("第一行左边缘", 2, q.midY, "q"),
+            ("第二行左侧", a.minX - 10, a.midY, "a"),
+            ("第二行右侧", l.maxX + 10, l.midY, "l"),
+            ("z 左侧", z.minX - 3, z.midY, "z"),
+            ("m 右侧", m.maxX + 3, m.midY, "m"),
+        ]
+        var lines: [String] = []
+        for (name, x, y, expected) in points {
+            tap(x, y)
+            let typed = expectation(for: NSPredicate(format: "value == %@", expected), evaluatedWith: field)
+            let passed = XCTWaiter.wait(for: [typed], timeout: 3) == .completed
+            let value = String(describing: field.value ?? "")
+            lines.append("\(name)\t\(x)\t\(y)\t应为 \(expected)\t实际 \(value)")
+            // 没有触发时输入框仍为空，不需要删除。
+            if value.count == 1 { tap(delete.midX, delete.midY) }
+            if !passed { XCTFail(lines.last!) }
+        }
+        print(lines.map { "GAP\t" + $0 }.joined(separator: "\n"))
+        record(app, "gaps")
+    }
+
     /// 系统有时会在第三方键盘上方多留空白。逐一记录会触发它的操作，按键位置都不应变化。
     func testUnchangedHeightAcrossTransitions() throws {
         let app = XCUIApplication()
