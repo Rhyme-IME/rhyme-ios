@@ -99,7 +99,9 @@ final class KeyboardViewController: UIInputViewController {
         super.viewWillDisappear(animated)
         isVisible = false
         // 收起键盘时，视图脱离窗口后还会再收到一次；切换键盘和退到后台时不会。
-        if isCurrent && view.window == nil { Self.hostPadding.dismiss() }
+        if isCurrent {
+            if view.window == nil { Self.hostPadding.dismiss() } else { Self.hostPadding.disappear() }
+        }
         log("disappear")
         #if DEBUG
         Diagnostics.reportNotifications("消失")

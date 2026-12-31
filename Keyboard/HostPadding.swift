@@ -1,4 +1,5 @@
 import Foundation
+import notify
 
 /// 系统在第三方键盘上方多留的空白。
 ///
@@ -21,6 +22,9 @@ struct HostPadding {
     private var document: UUID?
     /// 键盘已经收起，而不是随宿主 App 退到后台或切换到其他键盘。
     private var isDismissed = false
+    /// 收起之后切换过 App。这时再弹出键盘没有空白，但临时高度与有空白时相同。
+    private var didSwitchAppWhileDismissed = false
+    private let appSwitch = AppSwitchMonitor()
 
     init() {
         var known: [String: Double] = ["402": 444]
@@ -31,7 +35,15 @@ struct HostPadding {
 
     mutating func appear(height: CGFloat) {
         initialHeight = height
+        // 每次出现都要读取，清掉打开 App 本身产生的记录。
+        let didSwitch = appSwitch.consume()
+        didSwitchAppWhileDismissed = isDismissed && didSwitch
         isDismissed = false
+    }
+
+    /// 键盘开始消失。丢弃显示期间的记录，之后只反映消失以后有没有切换 App。
+    mutating func disappear() {
+        _ = appSwitch.consume()
     }
 
     mutating func dismiss() {
@@ -46,6 +58,11 @@ struct HostPadding {
         self.initialHeight = nil
         let isSameDocument = document != nil && document == self.document
         if let document { self.document = document }
+        if didSwitchAppWhileDismissed {
+            didSwitchAppWhileDismissed = false
+            value = 0
+            return
+        }
         guard abs(size.height - own) > 0.5 else {
             if isSameDocument { value = Self.systemKeyboard }
             return
@@ -66,5 +83,28 @@ struct HostPadding {
     mutating func returnToForeground() {
         guard !isDismissed else { return }
         value = Self.systemKeyboard
+    }
+}
+
+/// 查询系统有没有切换过 App。
+///
+/// 键盘收起后扩展会被挂起，收不到宿主 App 的前后台通知。
+/// 这个系统通知由 notifyd 记录，扩展恢复运行后仍能查到挂起期间是否发出过。
+private struct AppSwitchMonitor {
+    private let token: Int32?
+
+    init() {
+        var token: Int32 = 0
+        let status = notify_register_check("com.apple.mobile.SubstantialTransition", &token)
+        self.token = status == NOTIFY_STATUS_OK ? token : nil
+        // 注册后的第一次查询总是返回“有”，不代表真的切换过。
+        _ = consume()
+    }
+
+    /// 上次查询之后有没有切换过 App。
+    func consume() -> Bool {
+        guard let token else { return false }
+        var changed: Int32 = 0
+        return notify_check(token, &changed) == NOTIFY_STATUS_OK && changed != 0
     }
 }
