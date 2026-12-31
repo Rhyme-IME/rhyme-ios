@@ -28,7 +28,9 @@ private struct KeyboardDismisser: UIViewRepresentable {
         @objc private func dismiss() { window?.endEditing(true) }
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-            !sequence(first: touch.view, next: { $0?.superview }).contains { $0 is any UITextInput }
+            // 弹窗不在根视图里。在弹窗上收起键盘会使它移位，正在点的按钮因此不触发。
+            guard let view = touch.view, let root = window?.rootViewController?.view, view.isDescendant(of: root) else { return false }
+            return !sequence(first: view, next: \.superview).contains { $0 is any UITextInput }
         }
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }

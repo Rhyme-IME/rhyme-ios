@@ -163,6 +163,8 @@ final class CandidateBar: UIView, UICollectionViewDataSource, UICollectionViewDe
             cells.append((cell, expanded ? inGrid : inBar))
         }
         grid.hiddenRow = row
+        // 立即隐藏，否则会在动画中逐渐变淡，与滑动的一行重影。
+        UIView.performWithoutAnimation { collection.layoutIfNeeded() }
         clip.addSubview(moving)
 
         let animator = UIViewPropertyAnimator(duration: Self.transitionDuration, curve: .easeInOut) { [self] in
