@@ -119,6 +119,8 @@ struct NoticesView: View {
 
 struct SyncView: View {
     @Environment(SyncService.self) private var sync
+    @State private var isRenaming = false
+    @State private var newName = ""
 
     var body: some View {
         @Bindable var sync = sync
@@ -139,23 +141,44 @@ struct SyncView: View {
             }
 
             Section {
+                LabeledContent("本机名称", value: sync.deviceName.isEmpty ? sync.configuration.deviceID : sync.deviceName)
+                Button("修改本机名称") {
+                    newName = sync.deviceName
+                    isRenaming = true
+                }
+                .disabled(!sync.isConfigured)
+                if sync.isRenaming {
+                    HStack {
+                        Text("正在保存名称")
+                        Spacer()
+                        ProgressView()
+                    }
+                }
+                if let message = sync.renameError {
+                    Text(message).foregroundStyle(.red)
+                }
+            } footer: {
+                Text("只用于显示，与 rime-webdav 网页中的设备名称相同。在网页中修改后，本机下次同步时更新。")
+            }
+
+            Section {
                 LabeledContent("同步目录") {
                     TextField("Rime/sync", text: $sync.configuration.directory)
                         .multilineTextAlignment(.trailing)
                 }
-                LabeledContent("本机名称") {
+                LabeledContent("设备 ID") {
                     TextField("iphone", text: $sync.configuration.deviceID)
                         .multilineTextAlignment(.trailing)
                 }
             } footer: {
-                Text("同步目录对应 PC 端 installation.yaml 中的 sync_dir。本机名称对应 installation_id，每台设备必须不同。")
+                Text("同步目录对应 PC 端 installation.yaml 中的 sync_dir。设备 ID 对应 installation_id，每台设备必须不同。修改设备 ID 后，服务器上会新建一个目录，原目录仍然保留。")
             }
 
             Section {
                 Button("立即同步") {
                     Task { await sync.sync() }
                 }
-                .disabled(sync.isRunning || !sync.isConfigured)
+                .disabled(!sync.isConfigured)
                 status
             } footer: {
                 Text("打开 App 时会自动同步。PC 端需要先执行一次“用户资料同步”，词库才会出现在同步目录中。")
@@ -163,8 +186,17 @@ struct SyncView: View {
         }
         .autocorrectionDisabled()
         .textInputAutocapitalization(.never)
-        .disabled(sync.isRunning)
+        .disabled(sync.isRunning || sync.isRenaming)
         .navigationTitle("WebDAV 同步")
+        .alert("修改本机名称", isPresented: $isRenaming) {
+            TextField(sync.configuration.deviceID, text: $newName)
+            Button("取消", role: .cancel) {}
+            Button("保存") {
+                Task { await sync.rename(newName) }
+            }
+        } message: {
+            Text("最多 40 个字符。留空时显示设备 ID。")
+        }
         .onDisappear { try? sync.saveConfiguration() }
     }
 

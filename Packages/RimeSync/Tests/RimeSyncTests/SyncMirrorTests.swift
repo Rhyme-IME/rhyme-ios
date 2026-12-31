@@ -101,6 +101,29 @@ struct SyncMirrorTests {
         #expect(reinstalled.read("iphone", "wanxiang.userdb.txt") == "旧词库")
     }
 
+    @Test func 修改本机名称() async throws {
+        let phone = try Device("iphone", remote: remote)
+        #expect(try await phone.mirror.name() == "")
+        // 还没有同步过时也能设置，这时设备目录还不存在。
+        #expect(try await phone.mirror.setName(" 小明的 iPhone ") == "小明的 iPhone")
+        #expect(try await phone.mirror.name() == "小明的 iPhone")
+        let file = try await client().download(remote + ["iphone", "device-name.txt"])
+        #expect(String(decoding: file, as: UTF8.self) == "小明的 iPhone")
+
+        // 名称文件不是词库，其他设备不下载。
+        try phone.write("词库", "wanxiang.userdb.txt")
+        try await phone.mirror.push()
+        #expect(try await Device("windows", remote: remote).mirror.pull().map(\.lastPathComponent) == ["wanxiang.userdb.txt"])
+        #expect(try await phone.mirror.name() == "小明的 iPhone")
+
+        for invalid in [String(repeating: "长", count: 41), "两\n行"] {
+            await #expect(throws: SyncMirror.Failure.invalidName) { try await phone.mirror.setName(invalid) }
+        }
+        #expect(try await phone.mirror.name() == "小明的 iPhone")
+        try await phone.mirror.setName("")
+        #expect(try await phone.mirror.name() == "")
+    }
+
     @Test func 密码错误时报告认证失败() async throws {
         await #expect(throws: WebDAVError.unauthorized) {
             try await client(password: "wrong").list([])

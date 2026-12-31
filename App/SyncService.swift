@@ -16,6 +16,12 @@ final class SyncService {
     private(set) var status = Status.idle
     var configuration: SyncConfiguration
     var password: String
+    /// 本机的显示名称，为空时显示设备 ID。保存在服务器上，这里留一份供离线显示。
+    private(set) var deviceName: String {
+        didSet { UserDefaults.standard.set(deviceName, forKey: Self.deviceNameKey) }
+    }
+    private(set) var isRenaming = false
+    private(set) var renameError: String?
 
     var isRunning: Bool {
         if case .running = status { true } else { false }
@@ -23,6 +29,7 @@ final class SyncService {
 
     var isConfigured: Bool { !configuration.server.isEmpty }
 
+    private static let deviceNameKey = "device-name"
     @ObservationIgnored private let storage: Storage
     /// 上次使用的连接。目标变化后，原有的同步状态不再有效。
     @ObservationIgnored private var saved: SyncConfiguration
@@ -35,11 +42,15 @@ final class SyncService {
         self.configuration = configuration
         saved = configuration
         password = PasswordStore.load()
+        deviceName = UserDefaults.standard.string(forKey: Self.deviceNameKey) ?? ""
     }
 
     func saveConfiguration() throws {
         if configuration != saved {
             try? FileManager.default.removeItem(at: storage.syncManifest)
+            // 名称属于原来的服务器目录，下次同步时重新读取。
+            deviceName = ""
+            renameError = nil
         }
         configuration.save()
         saved = configuration
@@ -47,7 +58,7 @@ final class SyncService {
     }
 
     func sync() async {
-        guard !isRunning else { return }
+        guard !isRunning, !isRenaming else { return }
         status = .running("正在连接")
         // 合并期间持有共享容器里的文件锁，切到后台时要争取时间做完，否则进程会被系统终止。
         let task = UIApplication.shared.beginBackgroundTask(withName: "sync")
@@ -55,23 +66,43 @@ final class SyncService {
 
         do {
             try saveConfiguration()
-            let mirror = try SyncMirror(
-                client: WebDAVClient(root: configuration.rootURL(), username: configuration.username, password: password),
-                remotePath: configuration.remotePath(),
-                directory: storage.sync,
-                deviceID: configuration.deviceID,
-                manifestURL: storage.syncManifest
-            )
+            let mirror = try mirror()
             status = .running("正在下载其他设备的词库")
             let downloaded = try await mirror.pull()
             status = .running("正在合并词库")
             try await mergeAfterReleasingKeyboard()
             status = .running("正在上传本机词库")
             let uploaded = try await mirror.push()
+            // 名称可能在网页中改过。读取失败不影响词库同步。
+            if let name = try? await mirror.name() { deviceName = name }
             status = .finished(.now, downloaded: downloaded.count, uploaded: uploaded.count)
         } catch {
             status = .failed(error.localizedDescription)
         }
+    }
+
+    /// 修改本机的显示名称，不改变设备 ID 和服务器上的目录名。
+    func rename(_ name: String) async {
+        guard !isRunning, !isRenaming else { return }
+        isRenaming = true
+        renameError = nil
+        defer { isRenaming = false }
+        do {
+            try saveConfiguration()
+            deviceName = try await mirror().setName(name)
+        } catch {
+            renameError = error.localizedDescription
+        }
+    }
+
+    private func mirror() throws -> SyncMirror {
+        try SyncMirror(
+            client: WebDAVClient(root: configuration.rootURL(), username: configuration.username, password: password),
+            remotePath: configuration.remotePath(),
+            directory: storage.sync,
+            deviceID: configuration.deviceID,
+            manifestURL: storage.syncManifest
+        )
     }
 
     /// 用户可能正用 Rime 键盘填写设置，此时词库被键盘扩展锁住。

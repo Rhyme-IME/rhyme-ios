@@ -9,10 +9,12 @@ import Foundation
 public struct SyncMirror: Sendable {
     public enum Failure: Error, Equatable, LocalizedError {
         case invalidDeviceID(String)
+        case invalidName
 
         public var errorDescription: String? {
             switch self {
-            case .invalidDeviceID(let id): "设备名称不能用作目录名：\(id)"
+            case .invalidDeviceID(let id): "设备 ID 不能用作目录名：\(id)"
+            case .invalidName: "名称不能超过 \(SyncMirror.maxNameLength) 个字符，也不能换行"
             }
         }
     }
@@ -85,10 +87,7 @@ public struct SyncMirror: Sendable {
             .sorted()
         guard !names.isEmpty else { return [] }
 
-        for count in 0...remotePath.count {
-            let path = count < remotePath.count ? Array(remotePath.prefix(count + 1)) : remotePath + [deviceID]
-            try await client.makeDirectory(path)
-        }
+        try await makeOwnDirectory()
         let remoteNames = Set(try await client.list(remotePath + [deviceID]).map(\.name))
 
         var uploaded: [String] = []
@@ -108,6 +107,39 @@ public struct SyncMirror: Sendable {
         return uploaded
     }
 
+    /// 本机的显示名称，没有设置时为空。rime-webdav 的网页和电脑端读写同一个文件。
+    public func name() async throws -> String {
+        do {
+            let text = String(decoding: try await client.download(remotePath + [deviceID, Self.nameFile]), as: UTF8.self)
+            // 文件可以由任意客户端写入，所以去掉控制字符并限制长度。
+            let scalars = text.unicodeScalars.filter { $0.properties.generalCategory != .control }
+            let name = String(String.UnicodeScalarView(scalars)).trimmingCharacters(in: .whitespacesAndNewlines)
+            return String(String.UnicodeScalarView(name.unicodeScalars.prefix(Self.maxNameLength)))
+        } catch WebDAVError.notFound {
+            return ""
+        }
+    }
+
+    /// 修改本机的显示名称并返回实际保存的内容，不影响目录名。留空表示恢复为设备 ID。
+    @discardableResult
+    public func setName(_ name: String) async throws -> String {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard name.unicodeScalars.count <= Self.maxNameLength,
+              !name.unicodeScalars.contains(where: { $0.properties.generalCategory == .control })
+        else { throw Failure.invalidName }
+        try await makeOwnDirectory()
+        try await client.upload(Data(name.utf8), to: remotePath + [deviceID, Self.nameFile])
+        return name
+    }
+
+    private func makeOwnDirectory() async throws {
+        let own = remotePath + [deviceID]
+        for count in 1...own.count { try await client.makeDirectory(Array(own.prefix(count))) }
+    }
+
+    private static let nameFile = "device-name.txt"
+    /// 与 rime-webdav 的限制一致，按 Unicode 码位计算。
+    private static let maxNameLength = 40
     private static let snapshotSuffix = ".userdb.txt"
 
     private static func isSnapshot(_ item: WebDAVItem) -> Bool {

@@ -18,7 +18,7 @@ struct SyncConfiguration: Codable, Equatable {
     var server = ""
     var username = ""
     var directory = "Rime/sync"
-    /// 对应 Rime 的 installation_id，每台设备必须不同。
+    /// 对应 Rime 的 installation_id，也是服务器上的目录名，每台设备必须不同。
     var deviceID = "iphone-" + UUID().uuidString.prefix(4).lowercased()
 
     func rootURL() throws -> URL {
@@ -46,7 +46,7 @@ struct SyncConfiguration: Codable, Equatable {
            let saved = try? JSONDecoder().decode(SyncConfiguration.self, from: data) {
             return saved
         }
-        // 首次生成的设备名要立即保存，否则每次启动都会变。
+        // 首次生成的设备 ID 要立即保存，否则每次启动都会变。
         let fresh = SyncConfiguration()
         fresh.save()
         return fresh
