@@ -220,22 +220,27 @@ final class SmokeTests: XCTestCase {
         app.launch()
         open("万象设置", in: app)
         let reset = app.buttons["恢复默认设置"]
-        for _ in 0..<6 where !(reset.exists && reset.isHittable) { app.swipeUp(velocity: .slow) }
+        for _ in 0..<6 where !(reset.exists && reset.isHittable) { scrollDown(app) }
         settle()
         reset.firstMatch.tap()
         settle()
         record(app, "options-reset")
-        // 确认框里的按钮与页面上的同名，后出现的排在最后。
-        let buttons = app.buttons.matching(identifier: "恢复默认设置").allElementsBoundByIndex
-        XCTAssertGreaterThan(buttons.count, 1, "没有弹出确认框")
-        buttons.last?.tap()
+        // 确认框里的按钮与页面上的同名。弹出后页面上的那个被挡住，点不到。
+        let confirm = app.buttons.matching(identifier: "恢复默认设置").allElementsBoundByIndex.first { $0.isHittable }
+        try XCTUnwrap(confirm, "没有弹出确认框").tap()
         settle()
         XCTAssertFalse(reset.firstMatch.isEnabled, "没有恢复默认设置")
     }
 
+    /// 从屏幕中间往上拖。直接调用 swipeUp 会从键盘上开始滑，键盘弹出时页面不会滚动。
+    private func scrollDown(_ app: XCUIApplication) {
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)))
+    }
+
     private func open(_ name: String, in app: XCUIApplication) {
         let link = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
-        for _ in 0..<6 where !(link.exists && link.isHittable) { app.swipeUp(velocity: .slow) }
+        for _ in 0..<6 where !(link.exists && link.isHittable) { scrollDown(app) }
         settle()
         link.tap()
         XCTAssertTrue(app.navigationBars[name].waitForExistence(timeout: 10), "没有打开“\(name)”")
@@ -252,7 +257,7 @@ final class SmokeTests: XCTestCase {
 
     private func openNextPageAndReturn(_ app: XCUIApplication) {
         let link = app.buttons["开源许可"]
-        for _ in 0..<5 where !(link.exists && link.isHittable) { app.swipeUp(velocity: .slow) }
+        for _ in 0..<5 where !(link.exists && link.isHittable) { scrollDown(app) }
         let back = app.navigationBars.buttons.firstMatch
         // 列表回弹时，链接可能只露出一条边，点在屏幕底边不会打开页面，所以停稳后再点，没打开就重试。
         for _ in 0..<3 where !back.exists {
@@ -274,7 +279,7 @@ final class SmokeTests: XCTestCase {
     /// 真正收起键盘。输入框滚出屏幕后再离开页面，返回时系统不会恢复焦点。
     private func dismissKeyboard(_ app: XCUIApplication) {
         for _ in 0..<3 where isKeyboardShown(app) {
-            for _ in 0..<5 { app.swipeUp(velocity: .slow) }
+            for _ in 0..<5 { scrollDown(app) }
             openNextPageAndReturn(app)
         }
         XCTAssertFalse(isKeyboardShown(app), "键盘没有收起")
@@ -398,7 +403,13 @@ final class SmokeTests: XCTestCase {
                 let row = query.firstMatch
                 if row.exists, row.isHittable {
                     record(settings, "settings-\(step)")
-                    row.tap()
+                    let page = navigationBars(settings)
+                    // 设置刚启动时可能不响应点按，页面没有变化就再点一次。
+                    for _ in 0..<3 {
+                        row.tap()
+                        settle()
+                        if navigationBars(settings) != page || !row.exists || !row.isHittable { return }
+                    }
                     return
                 }
             }
@@ -407,6 +418,10 @@ final class SmokeTests: XCTestCase {
         }
         record(settings, "settings-\(step)-missing")
         XCTFail("设置中找不到：\(names[0])（\(step)）")
+    }
+
+    private func navigationBars(_ app: XCUIApplication) -> [String] {
+        app.navigationBars.allElementsBoundByIndex.map(\.identifier)
     }
 
     private func settle() {
