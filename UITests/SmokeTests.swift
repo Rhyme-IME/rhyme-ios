@@ -67,11 +67,28 @@ final class SmokeTests: XCTestCase {
         app.activate()
         checkHeight(app, "height-5-relaunched-foreground")
 
-        app.navigationBars.firstMatch.tap()
-        app.swipeDown()
-        settle()
+        dismissKeyboard(app)
         field.tap()
         checkHeight(app, "height-6-refocused")
+
+        dismissKeyboard(app)
+        XCUIDevice.shared.press(.home)
+        settle()
+        app.activate()
+        field.tap()
+        checkHeight(app, "height-7-foreground-refocused")
+    }
+
+    /// 打开下一级页面再返回，输入框会失去焦点。点按空白处和滚动都不会收起键盘。
+    private func dismissKeyboard(_ app: XCUIApplication) {
+        let link = app.buttons["开源许可"]
+        for _ in 0..<5 where !(link.exists && link.isHittable) { app.swipeUp(velocity: .slow) }
+        link.tap()
+        settle()
+        app.navigationBars.buttons.firstMatch.tap()
+        settle()
+        XCTAssertFalse(element(app, "切换到英文").exists, "键盘没有收起")
+        for _ in 0..<5 where !element(app, "trial").isHittable { app.swipeDown(velocity: .slow) }
     }
 
     /// 系统键盘底板是键盘窗口里最靠上的满宽视图，从它的顶边量到第一行按键。

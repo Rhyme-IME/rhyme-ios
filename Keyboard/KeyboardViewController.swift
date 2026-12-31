@@ -84,6 +84,7 @@ final class KeyboardViewController: UIInputViewController {
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         isVisible = false
+        log("disappear")
         stopSession()
     }
 
@@ -182,10 +183,11 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     @objc private func returnToForeground() {
-        // 切换键盘后旧控制器可能还没有释放，也会收到通知。
-        guard isVisible else { return }
+        // iOS 27 返回前台时会重建控制器，通知到达时新旧控制器都不可见，所以留白不能等到可见时才记录。
         Self.hostPadding.returnToForeground()
         log("foreground")
+        // 不可见的控制器可能是切换键盘后还没有释放的旧控制器，不能再占用引擎。
+        guard isVisible else { return }
         startSession()
     }
 
