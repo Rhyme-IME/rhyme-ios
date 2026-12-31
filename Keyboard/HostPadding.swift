@@ -19,6 +19,10 @@ struct HostPadding {
     private var initialHeight: CGFloat?
     /// 上次显示时所在的输入框。
     private var document: UUID?
+    /// 键盘已经收起，而不是随宿主 App 退到后台或切换到其他键盘。
+    private var isDismissed = false
+    /// 收起之后宿主 App 退到过后台。这时再弹出键盘没有空白，但临时高度与有空白时相同。
+    private var didLeaveWhileDismissed = false
 
     init() {
         var known: [String: Double] = ["402": 444]
@@ -29,6 +33,15 @@ struct HostPadding {
 
     mutating func appear(height: CGFloat) {
         initialHeight = height
+        isDismissed = false
+    }
+
+    mutating func dismiss() {
+        isDismissed = true
+    }
+
+    mutating func enterBackground() {
+        if isDismissed { didLeaveWhileDismissed = true }
     }
 
     /// - Parameters:
@@ -39,6 +52,11 @@ struct HostPadding {
         self.initialHeight = nil
         let isSameDocument = document != nil && document == self.document
         if let document { self.document = document }
+        if didLeaveWhileDismissed {
+            didLeaveWhileDismissed = false
+            value = 0
+            return
+        }
         guard abs(size.height - own) > 0.5 else {
             if isSameDocument { value = Self.systemKeyboard }
             return
@@ -57,6 +75,7 @@ struct HostPadding {
 
     /// 键盘未收起时离开宿主 App 再回来，系统也会加上这段空白。
     mutating func returnToForeground() {
+        guard !isDismissed else { return }
         value = Self.systemKeyboard
     }
 }
