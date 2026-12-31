@@ -279,8 +279,11 @@ final class CandidateBar: UIView, UICollectionViewDataSource, UICollectionViewDe
 
         override func layoutSubviews() {
             super.layoutSubviews()
-            label.frame = contentView.bounds.offsetBy(dx: 0, dy: offset)
-            background.frame = label.frame.insetBy(dx: 6, dy: 4)
+            let area = contentView.bounds.offsetBy(dx: 0, dy: offset)
+            // 标签宽度只取决于文字。随单元格变宽时，文字会在动画开始时直接跳到新的居中位置。
+            let width = min(label.intrinsicContentSize.width, area.width)
+            label.frame = CGRect(x: area.midX - width / 2, y: area.minY, width: width, height: area.height)
+            background.frame = area.insetBy(dx: 6, dy: 4)
         }
 
         func show(_ text: String, style: Style, offset: CGFloat, isHighlighted: Bool) {
