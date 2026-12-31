@@ -32,6 +32,7 @@ final class KeyboardViewController: UIInputViewController {
         // 视图里没有自动布局的子视图时，系统会忽略高度约束，把键盘撑到约 460pt。
         // 所以用一个贴满四边的容器承载内容，容器内部仍手动布局。
         content.translatesAutoresizingMaskIntoConstraints = false
+        content.backgroundColor = .touchable
         view.addSubview(content)
         NSLayoutConstraint.activate([
             content.topAnchor.constraint(equalTo: view.topAnchor),
@@ -123,11 +124,8 @@ final class KeyboardViewController: UIInputViewController {
     /// 键盘高度由系统和扩展共同决定，出错时只能从日志里看到变化过程。
     private func log(_ event: String) {
         #if DEBUG
-        // 末行键帽比原生短约 4pt，需要知道是哪一层裁掉了超出底边的部分。
-        let clipping = sequence(first: view as UIView, next: \.superview)
-            .map { "\(type(of: $0)):\($0.bounds.height):\($0.clipsToBounds)" }.joined(separator: " ")
         Logger(subsystem: "dev.sor85.rime", category: "layout").notice("""
-            \(event, privacy: .public) 高 \(self.view.bounds.height) 目标 \(self.metrics.totalHeight) 裁切 \(clipping, privacy: .public)
+            \(event, privacy: .public) 高 \(self.view.bounds.height) 目标 \(self.metrics.totalHeight)
             """)
         #endif
     }

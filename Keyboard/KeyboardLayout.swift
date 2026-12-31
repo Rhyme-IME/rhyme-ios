@@ -204,12 +204,11 @@ struct KeyboardLayout {
         return fitted(key, CGRect(x: x, y: y, width: width, height: metrics.rowHeight))
     }
 
-    /// 键帽超出键盘底边的部分会被系统裁成直角，所以收短键帽，文字位置不变。
+    /// 键帽超出键盘底边的部分会被系统裁成直角，所以收短键帽，文字和图标在收短后的键帽里居中。
     private func fitted(_ key: Key, _ frame: CGRect) -> PlacedKey {
-        let trim = max(0, frame.maxY - metrics.keysHeight)
         var frame = frame
-        frame.size.height -= trim
-        return PlacedKey(key: key, frame: frame, trim: trim)
+        frame.size.height -= max(0, frame.maxY - metrics.keysHeight)
+        return PlacedKey(key: key, frame: frame)
     }
 
     private func chars(_ text: String) -> [String] { text.map(String.init) }

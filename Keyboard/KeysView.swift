@@ -61,11 +61,11 @@ final class KeysView: UIView {
         }
         self.keys = keys
         // 横屏的按键矮，原生的文字也按比例缩小。
-        let isShort = (keys.map { $0.frame.height + $0.trim }.min() ?? KeyStyle.referenceHeight) < 40
+        // 末行键帽可能被收短，所以看第一行的高度。
+        let isShort = (keys.first?.frame.height ?? KeyStyle.referenceHeight) < 40
         for (view, placed) in zip(views, keys) {
             view.frame = placed.frame
             view.scale = isShort ? 0.88 : 1
-            view.trim = placed.trim
             view.key = placed.key
             view.onActivate = { [weak self] in self?.onAction(placed.key.action) }
         }
@@ -297,7 +297,6 @@ private final class KeyView: UIView {
             updateBackground()
         }
     }
-    var trim: CGFloat = 0 { didSet { if trim != oldValue { setNeedsLayout() } } }
     var scale: CGFloat = 1 { didSet { if scale != oldValue { updateContent() } } }
     var key: Key? { didSet { if key != oldValue { updateContent() } } }
 
@@ -332,12 +331,11 @@ private final class KeyView: UIView {
         super.layoutSubviews()
         // 基线是相对参考键高量得的，键帽高度不同时保持与中心的距离。
         let reference = key?.isNine == true ? KeyStyle.nineReferenceHeight : KeyStyle.referenceHeight
-        let full = CGRect(x: 0, y: 0, width: bounds.width, height: bounds.height + trim)
         label.frame = bounds
-        label.origin = CGPoint(x: full.midX + metrics.dx, y: full.midY + (metrics.baseline - reference / 2) * scale)
+        label.origin = CGPoint(x: bounds.midX + metrics.dx, y: bounds.midY + (metrics.baseline - reference / 2) * scale)
         let size = badge.intrinsicContentSize
-        badge.frame = CGRect(x: bounds.maxX - 5 - size.width, y: full.maxY - 7 - badge.font.ascender, width: size.width, height: size.height)
-        icon.frame = full
+        badge.frame = CGRect(x: bounds.maxX - 5 - size.width, y: bounds.maxY - 7 - badge.font.ascender, width: size.width, height: size.height)
+        icon.frame = bounds
     }
 
     override func accessibilityActivate() -> Bool {

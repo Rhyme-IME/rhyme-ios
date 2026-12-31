@@ -60,8 +60,6 @@ struct Key: Equatable {
 struct PlacedKey: Equatable {
     let key: Key
     let frame: CGRect
-    /// 键帽底部被收短的高度。文字和图标仍按收短前的高度定位。
-    var trim: CGFloat = 0
 }
 
 /// 按键外观，数值取自原生键盘的采集结果。

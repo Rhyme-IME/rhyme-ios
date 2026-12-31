@@ -33,6 +33,12 @@ extension CandidateBar.Style {
     }
 }
 
+extension UIColor {
+    /// 系统会丢掉落在扩展全透明像素上的触摸，按键空隙和候选字周围都要垫一层看不出来的底色。
+    /// 浅色用白、深色用黑，叠加后与原底色相差不到 1 级。
+    static let touchable = dynamic(light: UIColor(white: 1, alpha: 0.02), dark: UIColor(white: 0, alpha: 0.02))
+}
+
 private extension UIColor {
     static func dynamic(light: UIColor, dark: UIColor) -> UIColor {
         UIColor { $0.userInterfaceStyle == .dark ? dark : light }
