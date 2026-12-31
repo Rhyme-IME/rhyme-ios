@@ -34,12 +34,19 @@ final class InputSession {
     var onUpdate: (Update) -> Void = { _ in }
     var onFailure: (Error) -> Void = { _ in }
 
-    private let queue = DispatchQueue(label: "rime.input", qos: .userInteractive)
+    /// 新旧两个键盘控制器会短暂同时存在，必须共用一个队列，否则会并发调用 librime 而崩溃。
+    private static let queue = DispatchQueue(label: "rime.input", qos: .userInteractive)
+    private var queue: DispatchQueue { Self.queue }
     private let engine: RimeEngine
     private var isNine = false
 
     init(storage: Storage) {
         engine = RimeEngine(sharedDirectory: storage.sharedSupport, userDirectory: storage.user)
+    }
+
+    /// 控制器可能没有调用 `stop` 就被释放，引擎仍要在队列上关闭。
+    deinit {
+        Self.queue.async { [engine] in engine.close() }
     }
 
     func start(schema: String) {

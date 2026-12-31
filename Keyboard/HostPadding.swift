@@ -17,6 +17,8 @@ struct HostPadding {
     private var defaults: [String: Double]
     /// 出现时的高度。之后第一次变化得到的就是临时高度。
     private var initialHeight: CGFloat?
+    /// 上次显示时所在的输入框。
+    private var document: UUID?
 
     init() {
         var known: [String: Double] = ["402": 444]
@@ -29,11 +31,18 @@ struct HostPadding {
         initialHeight = height
     }
 
-    /// - Parameter own: 扩展自己要求的高度。系统直接采用它时不包含空白的信息，沿用上次的结果。
-    mutating func layout(size: CGSize, own: CGFloat) {
+    /// - Parameters:
+    ///   - own: 扩展自己要求的高度。系统可能直接采用它，这时没有临时高度可供判断。
+    ///   - document: 当前输入框。没有临时高度时，仍是同一个输入框说明刚从其他键盘切回来，会有空白；否则沿用上次的结果。
+    mutating func layout(size: CGSize, own: CGFloat, document: UUID?) {
         guard let initialHeight, size.height != initialHeight, size.height > 0 else { return }
         self.initialHeight = nil
-        guard abs(size.height - own) > 0.5 else { return }
+        let isSameDocument = document != nil && document == self.document
+        if let document { self.document = document }
+        guard abs(size.height - own) > 0.5 else {
+            if isSameDocument { value = Self.systemKeyboard }
+            return
+        }
         let key = String(Int(size.width.rounded()))
         let height = Double(size.height)
         if let known = defaults[key], height > known + 1 {

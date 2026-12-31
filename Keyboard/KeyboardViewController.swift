@@ -21,6 +21,7 @@ final class KeyboardViewController: UIInputViewController {
     private var height: NSLayoutConstraint?
     /// 切换键盘时系统会重建控制器，所以保存在进程内。
     private static var hostPadding = HostPadding()
+    private var isVisible = false
     private lazy var haptics = UIImpactFeedbackGenerator(style: .light, view: view)
 
     // MARK: 生命周期
@@ -73,6 +74,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        isVisible = true
         Self.hostPadding.appear(height: view.bounds.height)
         log("appear")
         updateHeight()
@@ -81,12 +83,13 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        isVisible = false
         stopSession()
     }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        Self.hostPadding.layout(size: view.bounds.size, own: metrics.totalHeight)
+        Self.hostPadding.layout(size: view.bounds.size, own: metrics.totalHeight, document: documentIdentifier)
         log("layout")
         updateHeight()
         let metrics = metrics
@@ -122,7 +125,7 @@ final class KeyboardViewController: UIInputViewController {
         #if DEBUG
         Logger(subsystem: "dev.sor85.rime", category: "layout").notice("""
             \(event, privacy: .public) 高 \(self.view.bounds.height) 目标 \(self.metrics.totalHeight) 留白 \(Self.hostPadding.value) \
-            安全区 \(self.view.safeAreaInsets.top)
+            安全区 \(self.view.safeAreaInsets.top) 文档 \(self.documentIdentifier?.uuidString.prefix(8) ?? "无", privacy: .public)
             """)
         #endif
     }
@@ -145,6 +148,12 @@ final class KeyboardViewController: UIInputViewController {
         // 有主屏幕按钮的机型，键盘下方没有系统的地球键区域，末行要与屏幕底边留出距离。
         if needsInputModeSwitchKey { metrics.insets.bottom = 3 }
         return metrics
+    }
+
+    /// 没有宿主时这个属性实际为空，直接读取会崩溃。
+    private var documentIdentifier: UUID? {
+        guard let proxy = textDocumentProxy as? NSObject, proxy.responds(to: #selector(getter: UITextDocumentProxy.documentIdentifier)) else { return nil }
+        return proxy.value(forKey: "documentIdentifier") as? UUID
     }
 
     // MARK: 引擎
@@ -173,6 +182,8 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     @objc private func returnToForeground() {
+        // 切换键盘后旧控制器可能还没有释放，也会收到通知。
+        guard isVisible else { return }
         Self.hostPadding.returnToForeground()
         log("foreground")
         startSession()

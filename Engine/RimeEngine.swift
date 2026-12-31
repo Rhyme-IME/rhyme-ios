@@ -45,6 +45,8 @@ final class RimeEngine {
     private var session: RimeSessionId = 0
     /// setup 会初始化日志，每个进程只能执行一次。
     nonisolated(unsafe) private static var didSetup = false
+    /// 当前占用 librime 的实例。只在调用引擎的串行队列上访问。
+    nonisolated(unsafe) private static weak var owner: RimeEngine?
 
     /// 路径必须是绝对路径，万象的 Lua 脚本会直接拼接它们读取数据文件。
     init(sharedDirectory: URL, userDirectory: URL) {
@@ -65,7 +67,10 @@ final class RimeEngine {
             throw Failure.schemaUnavailable(schema)
         }
         if !isOpen {
+            // librime 是进程级单例，另一个实例还开着时再次初始化会使它持有的会话失效。
+            Self.owner?.close()
             try start(.input)
+            Self.owner = self
             session = api.pointee.create_session()
             guard session != 0 else {
                 api.pointee.finalize()
@@ -90,6 +95,7 @@ final class RimeEngine {
         guard isOpen else { return }
         _ = api.pointee.destroy_session(session)
         session = 0
+        if Self.owner === self { Self.owner = nil }
         api.pointee.finalize()
     }
 
@@ -208,6 +214,7 @@ final class RimeEngine {
 
     private func maintain(_ body: () throws -> Void) throws {
         close()
+        Self.owner?.close()
         try start(.maintenance)
         defer { api.pointee.finalize() }
         try body()

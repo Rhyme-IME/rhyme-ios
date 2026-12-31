@@ -175,6 +175,25 @@ func testNinePinyin() throws {
     engine.close()
 }
 
+/// 切换键盘或从后台返回时，新旧两个键盘控制器会短暂同时存在，各自打开引擎。
+func testHandover() throws {
+    let user = work.appending(component: "handover")
+    let old = RimeEngine(sharedDirectory: shared, userDirectory: user)
+    let new = RimeEngine(sharedDirectory: shared, userDirectory: user)
+    try old.open(schema: "wanxiang")
+    _ = type(old, "ni")
+    try new.open(schema: "wanxiang")
+    check("新引擎接管后旧引擎自动关闭", !old.isOpen && new.isOpen)
+    check("旧引擎不再处理按键", !old.process(key: 0x61) && old.candidates(limit: 1).isEmpty)
+    old.close()
+    let result = type(new, "nihao")
+    check("旧引擎关闭不影响新引擎", result.first == "你好", "\(result)")
+    new.close()
+    try old.open(schema: "wanxiang_t9")
+    check("可以重新打开", type(old, "64426").contains("你好"))
+    old.close()
+}
+
 do {
     switch arguments[1] {
     case "prebuild": try prebuild()
@@ -182,6 +201,7 @@ do {
         try test()
         try testDesktop()
         try testNinePinyin()
+        try testHandover()
     default: fatalError("未知命令：\(arguments[1])")
     }
 } catch {

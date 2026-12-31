@@ -80,6 +80,8 @@ final class SmokeTests: XCTestCase {
         record(app, name)
         let key = element(app, "q")
         guard key.exists else { return XCTFail("\(name)：键盘没有出现") }
+        // 扩展崩溃后系统会换回自带键盘，它的高度本来就正确。
+        guard element(app, "切换到英文").exists else { return XCTFail("\(name)：显示的不是 Rime 键盘") }
         let width = app.frame.width, height = app.frame.height
         // 逐个查询元素时界面可能已经变化，所以从一次快照中读取全部位置。
         guard let root = try? app.snapshot() else { return XCTFail("\(name)：读不到界面") }
