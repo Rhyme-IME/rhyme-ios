@@ -375,10 +375,6 @@ private final class KeyView: UIView {
         guard let key else { return }
         fill.backgroundColor = isBlank ? style.cursorBackground : style.background(key, pressed: isPressed)
         fill.isPlain = !isBlank && !isPressed && key.role != .prominent
-        #if DEBUG
-        // 临时：用黑色底验证滤镜在扩展里是否真的生效，生效时键帽仍应是白色。
-        if fill.isPlain, traitCollection.userInterfaceStyle != .dark, fill.layer.filters != nil { fill.backgroundColor = .black }
-        #endif
         // 原生按住删除键时图标变为实心。
         if key.action == .backspace, case .symbol(let name) = key.face {
             icon.image = UIImage(systemName: isPressed ? name + ".fill" : name)
