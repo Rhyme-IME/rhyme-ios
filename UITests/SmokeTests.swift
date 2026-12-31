@@ -67,26 +67,46 @@ final class SmokeTests: XCTestCase {
         app.activate()
         checkHeight(app, "height-5-relaunched-foreground")
 
+        // 只离开页面再返回时，系统会自动恢复焦点并重新弹出键盘。
+        openNextPageAndReturn(app)
+        if !element(app, "切换到英文").exists { field.tap() }
+        checkHeight(app, "height-6-restored")
+
         dismissKeyboard(app)
         field.tap()
-        checkHeight(app, "height-6-refocused")
+        checkHeight(app, "height-7-dismissed")
 
         dismissKeyboard(app)
         XCUIDevice.shared.press(.home)
         settle()
         app.activate()
         field.tap()
-        checkHeight(app, "height-7-foreground-refocused")
+        checkHeight(app, "height-8-dismissed-foreground")
+
+        app.terminate()
+        app.launch()
+        field.tap()
+        settle()
+        dismissKeyboard(app)
+        field.tap()
+        checkHeight(app, "height-9-relaunched-dismissed")
     }
 
-    /// 打开下一级页面再返回，输入框会失去焦点。点按空白处和滚动都不会收起键盘。
-    private func dismissKeyboard(_ app: XCUIApplication) {
+    private func openNextPageAndReturn(_ app: XCUIApplication) {
         let link = app.buttons["开源许可"]
         for _ in 0..<5 where !(link.exists && link.isHittable) { app.swipeUp(velocity: .slow) }
         link.tap()
         settle()
         app.navigationBars.buttons.firstMatch.tap()
         settle()
+    }
+
+    /// 真正收起键盘。输入框滚出屏幕后再离开页面，返回时系统不会恢复焦点。
+    private func dismissKeyboard(_ app: XCUIApplication) {
+        for _ in 0..<3 where element(app, "切换到英文").exists {
+            for _ in 0..<5 { app.swipeUp(velocity: .slow) }
+            openNextPageAndReturn(app)
+        }
         XCTAssertFalse(element(app, "切换到英文").exists, "键盘没有收起")
         for _ in 0..<5 where !element(app, "trial").isHittable { app.swipeDown(velocity: .slow) }
     }

@@ -124,9 +124,12 @@ final class KeyboardViewController: UIInputViewController {
     /// 键盘高度由系统和扩展共同决定，出错时只能从日志里看到变化过程。
     private func log(_ event: String) {
         #if DEBUG
+        // 上级视图的位置和窗口大小可能反映键盘上方有没有留白。
+        let parents = sequence(first: view as UIView, next: \.superview).dropFirst().map { "\(Int($0.frame.minY)),\(Int($0.frame.height))" }.joined(separator: " ")
         Logger(subsystem: "dev.sor85.rime", category: "layout").notice("""
             \(event, privacy: .public) 高 \(self.view.bounds.height) 目标 \(self.metrics.totalHeight) 留白 \(Self.hostPadding.value) \
-            安全区 \(self.view.safeAreaInsets.top) 文档 \(self.documentIdentifier?.uuidString.prefix(8) ?? "无", privacy: .public)
+            安全区 \(self.view.safeAreaInsets.top) 文档 \(self.documentIdentifier?.uuidString.prefix(8) ?? "无", privacy: .public) \
+            窗口 \(self.view.window.map { "\($0.frame)" } ?? "无", privacy: .public) 上级 \(parents, privacy: .public)
             """)
         #endif
     }
