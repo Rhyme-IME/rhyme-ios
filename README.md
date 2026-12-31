@@ -22,12 +22,12 @@ iOS 端 Rime 输入法，内置[万象拼音](https://github.com/amzxyz/rime_wan
 
 ## 与 PC 端同步
 
-同步需要一个 WebDAV 服务。[rime-webdav](https://github.com/Sor85/rime-webdav) 提供可自行部署的服务端，以及 Windows 小狼毫的同步程序 `rime-sync.exe`。电脑上使用原版小狼毫即可。
+同步需要一个 WebDAV 服务。[rime-webdav](https://github.com/Sor85/rime-webdav) 提供可自行部署的服务端，以及 Windows 小狼毫的同步程序 `RimeSync.exe`。电脑上使用原版小狼毫即可。
 
 1. 按 rime-webdav 的说明部署服务端。
-2. 在电脑上运行 `rime-sync.exe`，填写服务器和账号。程序会立即同步一次，之后每小时自动同步。
+2. 在电脑上打开 `RimeSync.exe`，填写服务器和账号。程序会立即同步一次，之后每小时自动同步。
 3. 在 App 的“WebDAV 同步”中填写相同的服务器和账号，同步目录保持 `Rime/sync`，点按“立即同步”。
-4. 在电脑上双击 `rime-sync.exe` 再同步一次，即可取得手机上的词库。
+4. 在电脑上打开 `RimeSync.exe`，点按“立即同步”，即可取得手机上的词库。
 
 App 在打开时自动同步，只使用键盘打字不会触发。
 
