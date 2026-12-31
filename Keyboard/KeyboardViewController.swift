@@ -69,11 +69,6 @@ final class KeyboardViewController: UIInputViewController {
         }
 
         let center = NotificationCenter.default
-        #if DEBUG
-        for name in [UIResponder.keyboardWillChangeFrameNotification, UIResponder.keyboardDidChangeFrameNotification] {
-            center.addObserver(self, selector: #selector(reportFrame(_:)), name: name, object: nil)
-        }
-        #endif
         center.addObserver(self, selector: #selector(stopSession), name: .NSExtensionHostDidEnterBackground, object: nil)
         center.addObserver(self, selector: #selector(returnToForeground), name: .NSExtensionHostWillEnterForeground, object: nil)
     }
@@ -84,13 +79,6 @@ final class KeyboardViewController: UIInputViewController {
         isVisible = true
         Self.hostPadding.appear(height: view.bounds.height)
         log("appear")
-        #if DEBUG
-        Diagnostics.reportNotifications("出现")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
-            guard let self, isVisible, isCurrent else { return }
-            Diagnostics.dump(self, padding: Self.hostPadding.value)
-        }
-        #endif
         updateHeight()
         startSession()
     }
@@ -103,9 +91,6 @@ final class KeyboardViewController: UIInputViewController {
             if view.window == nil { Self.hostPadding.dismiss() } else { Self.hostPadding.disappear() }
         }
         log("disappear")
-        #if DEBUG
-        Diagnostics.reportNotifications("消失")
-        #endif
         stopSession()
     }
 
@@ -147,21 +132,13 @@ final class KeyboardViewController: UIInputViewController {
     /// 键盘高度由系统和扩展共同决定，出错时只能从日志里看到变化过程。
     private func log(_ event: String) {
         #if DEBUG
-        let accessible = UIAccessibility.convertToScreenCoordinates(view.bounds, in: view).minY
         Logger(subsystem: "dev.sor85.rime", category: "layout").notice("""
             \(event, privacy: .public) 高 \(self.view.bounds.height) 目标 \(self.metrics.totalHeight) 留白 \(Self.hostPadding.value) \
             安全区 \(self.view.safeAreaInsets.top) 文档 \(self.documentIdentifier?.uuidString.prefix(8) ?? "无", privacy: .public) \
-            无障碍顶 \(accessible)
+            收起后切换过 App \(Self.hostPadding.didSwitchAppWhileDismissed)
             """)
         #endif
     }
-
-    #if DEBUG
-    @objc private func reportFrame(_ note: Notification) {
-        guard isCurrent, let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
-        Logger(subsystem: "dev.sor85.rime", category: "layout").notice("系统键盘顶 \(frame.minY) 高 \(frame.height)")
-    }
-    #endif
 
     override func viewWillTransition(to size: CGSize, with coordinator: any UIViewControllerTransitionCoordinator) {
         super.viewWillTransition(to: size, with: coordinator)

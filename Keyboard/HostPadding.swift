@@ -23,7 +23,7 @@ struct HostPadding {
     /// 键盘已经收起，而不是随宿主 App 退到后台或切换到其他键盘。
     private var isDismissed = false
     /// 收起之后切换过 App。这时再弹出键盘没有空白，但临时高度与有空白时相同。
-    private var didSwitchAppWhileDismissed = false
+    private(set) var didSwitchAppWhileDismissed = false
     private let appSwitch = AppSwitchMonitor()
 
     init() {

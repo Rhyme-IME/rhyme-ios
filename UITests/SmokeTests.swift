@@ -3,12 +3,13 @@ import XCTest
 /// 在模拟器里真正弹出 Rime 键盘并打字，验证扩展能启动、引擎能出词、文字能上屏。
 /// 键盘按用户的实际步骤启用：从 App 进入系统设置，打开 Rime 和“允许完全访问”。
 final class SmokeTests: XCTestCase {
+    private static var isKeyboardEnabled = false
+
     func testTypeWithRimeKeyboard() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launch()
         try enableKeyboard(from: app)
-        app.activate()
         type(["n", "i", "h", "a", "o"], in: app, name: "rime")
         // 功能都验证完再检查高度，避免外观问题挡住后面的步骤。
         let space = element(app, "空格").frame
@@ -34,12 +35,12 @@ final class SmokeTests: XCTestCase {
         }
     }
 
-    /// 用例按名称排序执行，这一项排在启用键盘的用例之后。
     /// 系统有时会在第三方键盘上方多留空白。逐一记录会触发它的操作，键盘总高度都应与原生一致。
     func testUnchangedHeightAcrossTransitions() throws {
         let app = XCUIApplication()
         app.launch()
         if !app.buttons["打开系统设置"].waitForExistence(timeout: 20) { return XCTFail("App 没有启动") }
+        try enableKeyboard(from: app)
         element(app, "拼音 26 键").tap()
         let field = element(app, "trial")
         field.tap()
@@ -157,7 +158,9 @@ final class SmokeTests: XCTestCase {
     }
 
     /// “打开系统设置”可能停在设置首页，所以从首页沿 App 里写明的路径走。
+    /// 前一个用例可能在启用之前就中断，所以每个用例都要调用，已经启用时直接返回。
     private func enableKeyboard(from app: XCUIApplication) throws {
+        guard !Self.isKeyboardEnabled else { return }
         app.buttons["打开系统设置"].tap()
         let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
         XCTAssertTrue(settings.wait(for: .runningForeground, timeout: 20), "没有打开系统设置")
@@ -191,6 +194,8 @@ final class SmokeTests: XCTestCase {
         settle()
         record(settings, "settings-8-done")
         XCTAssertEqual(toggle.value as? String, "1", "“允许完全访问”没有打开")
+        Self.isKeyboardEnabled = true
+        app.activate()
     }
 
     /// 行的文字可能在单元格上，也可能在其中的子元素上；后面还可能跟着数量或省略号。
