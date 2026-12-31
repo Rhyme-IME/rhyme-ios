@@ -31,6 +31,7 @@ IPA 由 `.github/workflows/build.yml` 构建。推送会取消同一分支上正
 - App Group 组名在运行时由 `Storage` 读取，侧载工具会改写它，不要直接使用声明值。
 - 键盘的尺寸和颜色以 `Reference` 的采集结果为准，不凭印象调整。真机与模拟器不一致时以真机截图为准，例如小写字母的基线。
 - 键盘高度固定，按键始终按底边对齐原生。系统有时会在扩展上方多留 17pt，扩展读不到也去不掉，不要再根据临时高度、通知等线索推断并扣减：换一个宿主 App 就会判断错，使候选栏被压扁。
+- 触发范围以 `Reference` 中 `testTouchAreas` 的逐点实测为准。系统会丢掉落在扩展全透明像素上的触摸，所以可触摸区域必须垫 `UIColor.touchable`，不能改回透明。
 - 依赖版本以提交号或 SHA-256 锁定在脚本里；升级内置组件时同步更新 `Resources/THIRD_PARTY_NOTICES.txt`。
 
 - 内置方案固定为万象标准版，26 键（`wanxiang`）和 9 键（`wanxiang_t9`）都必须写入 `wanxiang.userdb`，这是与 PC 端互通的前提。升级万象后要确认 `Engine/Tests` 中的 PC 端兼容测试仍然通过。

@@ -60,6 +60,13 @@ struct Key: Equatable {
 struct PlacedKey: Equatable {
     let key: Key
     let frame: CGRect
+    /// 判断触摸归属时，键帽向外多算的范围。相邻两键的分界线会向对方移动一半。
+    var touchOutset = UIEdgeInsets.zero
+
+    var touchFrame: CGRect {
+        CGRect(x: frame.minX - touchOutset.left, y: frame.minY - touchOutset.top,
+               width: frame.width + touchOutset.left + touchOutset.right, height: frame.height + touchOutset.top + touchOutset.bottom)
+    }
 }
 
 /// 按键外观，数值取自原生键盘的采集结果。

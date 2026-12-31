@@ -208,7 +208,7 @@ final class KeysView: UIView {
 
     /// 按键之间的空隙归最近的键，避免点在缝隙里没有反应。
     private func nearestKey(to point: CGPoint) -> Int? {
-        keys.indices.min { distance(point, keys[$0].frame) < distance(point, keys[$1].frame) }
+        keys.indices.min { distance(point, keys[$0].touchFrame) < distance(point, keys[$1].touchFrame) }
     }
 
     private func distance(_ point: CGPoint, _ rect: CGRect) -> CGFloat {

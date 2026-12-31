@@ -88,8 +88,15 @@ struct KeyboardLayout {
             action: .shift, face: .symbol(isShifted ? "shift.fill" : "shift"),
             role: .function, spokenName: "大写"
         )
-        return centered(rows[0], row: 0) + centered(rows[1], row: 1)
-            + flanked(rows[2], row: 2, left: shift, keyWidth: unit)
+        var first = centered(rows[0], row: 0)
+        var third = flanked(rows[2], row: 2, left: shift, keyWidth: unit)
+        if !metrics.isLandscape {
+            // 逐点点按 iOS 27.2 原生键盘的结果：大多数分界线在两键正中，只有第一、二行之间低 2.5pt，
+            // m 与删除键之间偏右 2pt。最左侧的 q 没有这个偏移，p 与它对称处理。
+            for index in 1..<(first.count - 1) { first[index].touchOutset.bottom = 5 }
+            third[third.count - 2].touchOutset.right = 4
+        }
+        return first + centered(rows[1], row: 1) + third
             + bottomRow(pageKey: Key(action: .page(.numbers), face: .text("123"), role: .function, spokenName: "数字"))
     }
 

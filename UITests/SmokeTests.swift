@@ -69,6 +69,10 @@ final class SmokeTests: XCTestCase {
             ("第二行右侧", l.maxX + 10, l.midY, "l"),
             ("z 左侧", z.minX - 3, z.midY, "z"),
             ("m 右侧", m.maxX + 3, m.midY, "m"),
+            // 以下三处是实测的原生分界线两侧。
+            ("第一行下边界", t.minX + 7.5, t.maxY + 7, "t"),
+            ("第二行上边界", t.minX + 7.5, t.maxY + 9, "f"),
+            ("m 右边界", m.maxX + 8, m.midY, "m"),
         ]
         var lines: [String] = []
         for (name, x, y, expected) in points {
@@ -81,6 +85,11 @@ final class SmokeTests: XCTestCase {
             if value.count == 1 { tap(delete.midX, delete.midY) }
             if !passed { XCTFail(lines.last!) }
         }
+        // 原生空格键直到键帽下方约 12pt 处仍有效，这里已经超出扩展的范围，只记录结果。
+        let space = element(app, "空格").frame
+        tap(space.midX, space.maxY + 6)
+        settle()
+        lines.append("空格下方（仅记录）\t\(space.midX)\t\(space.maxY + 6)\t实际 \(String(describing: field.value ?? "").debugDescription)")
         print(lines.map { "GAP\t" + $0 }.joined(separator: "\n"))
         record(app, "gaps")
     }
