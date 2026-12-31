@@ -81,9 +81,14 @@ final class SmokeTests: XCTestCase {
         let key = element(app, "q")
         guard key.exists else { return XCTFail("\(name)：键盘没有出现") }
         let width = app.frame.width, height = app.frame.height
-        let tops = app.otherElements.allElementsBoundByIndex.map(\.frame).filter {
-            $0.width == width && $0.maxY >= height - 1 && $0.minY > height * 0.4 && $0.minY < key.frame.minY
-        }.map(\.minY)
+        // 逐个查询元素时界面可能已经变化，所以从一次快照中读取全部位置。
+        guard let root = try? app.snapshot() else { return XCTFail("\(name)：读不到界面") }
+        var tops: [CGFloat] = [], pending: [any XCUIElementSnapshot] = [root]
+        while let item = pending.popLast() {
+            pending += item.children
+            let frame = item.frame
+            if frame.width == width, frame.maxY >= height - 1, frame.minY > height * 0.4, frame.minY < key.frame.minY { tops.append(frame.minY) }
+        }
         guard let top = tops.min() else { return XCTFail("\(name)：找不到键盘底板") }
         XCTAssertEqual(key.frame.minY - top, 53, accuracy: 1.5, "\(name)：第一行按键到键盘顶边的距离与原生不同")
     }

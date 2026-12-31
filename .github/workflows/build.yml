@@ -133,7 +133,7 @@ jobs:
           # 第三方键盘由测试在系统设置中启用，直接写 AppleKeyboards 不会生效。
           xcodebuild test-without-building -project Rime.xcodeproj -scheme Rime -destination "$destination" \
             -derivedDataPath DerivedData -parallel-testing-enabled NO \
-            -resultBundlePath "$RUNNER_TEMP/smoke.xcresult" | tail -80
+            -resultBundlePath "$RUNNER_TEMP/smoke.xcresult" | grep -vE "Find the|Requesting snapshot|Checking existence" | tail -400
 
       - name: 导出冒烟测试截图
         if: always()
