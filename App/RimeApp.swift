@@ -79,6 +79,10 @@ struct SettingsView: View {
                 Text("需要打开“允许完全访问”。更改在下次弹出键盘时生效。")
             }
 
+            Section {
+                NavigationLink("万象设置") { WanxiangView(settings: $settings) }
+            }
+
             Section("词库与模型") {
                 NavigationLink {
                     SyncView()

@@ -1,0 +1,72 @@
+--- a/lua/wanxiang/user_predict.lua
++++ b/lua/wanxiang/user_predict.lua
+@@ -116,6 +116,25 @@
+         n = n + 1
+     end
+     return n
++end
++
++-- 简繁转换只改变显示。学习和调频都用转换前的词，否则繁体下学到的词与候选对不上。
++local function plain_text(cand)
++    local genuine = cand:get_genuine()
++    if genuine and genuine.text ~= cand.text and han_length(genuine.text) and han_length(cand.text) then
++        return genuine.text
++    end
++    return cand.text
++end
++
++local function plain_commit_text(ctx)
++    local comp, text, shown = ctx.composition:toSegmentation(), "", ""
++    for i = 0, comp.size - 1 do
++        local cand = comp:get_at(i):get_selected_candidate()
++        if cand then text, shown = text .. plain_text(cand), shown .. cand.text end
++    end
++    local commit = ctx:get_commit_text()
++    return shown == commit and text or commit
+ end
+ 
+ -- 只采用能还原实际上屏文字的词典边界；显示文字经滤镜转换后可能已不同。
+@@ -128,7 +147,7 @@
+         if cand then
+             local genuine = cand:get_genuine()
+             local sentence = genuine and genuine:to_sentence()
+-            if sentence and sentence.entrys_size > 1 and sentence.text == cand.text then
++            if sentence and sentence.entrys_size > 1 and sentence.text == plain_text(cand) then
+                 parts = parts or {}
+                 for _, entry in ipairs(sentence.entrys) do
+                     local part = entry.text
+@@ -137,7 +156,7 @@
+                 end
+             elseif size > 1 and (seg:has_tag("punct") or (genuine and genuine:to_phrase())) and cand.text ~= "" then
+                 parts = parts or {}
+-                parts[#parts + 1] = cand.text
++                parts[#parts + 1] = plain_text(cand)
+             else
+                 return
+             end
+@@ -376,7 +395,7 @@
+ 
+ local function on_commit(s, ctx, env, direct)
+     if not s.mode then return end
+-    local word, time = direct or ctx:get_commit_text(), now()
++    local word, time = direct or plain_commit_text(ctx), now()
+     local length = han_length(word)
+     local selected, index
+     if not direct and s.panel and has_panel(ctx) then
+@@ -547,6 +566,7 @@
+         name = config:get_string("user_predict/db_name") or "predict",
+         timeout = config:get_int("user_predict/context_timeout") or 5000,
+         fallback = config:get_bool("user_predict/enable_fallback_reorder"),
++        reorder_with_post = config:get_bool("user_predict/reorder_with_post"),
+         limit = config:get_int("user_predict/max_candidates") or 5,
+         rounds = config:get_int("user_predict/max_predictions") or 3,
+         max_context_length = config:get_int("user_predict/max_context_length") or 8,
+@@ -680,7 +700,7 @@
+     end
+     local group_size = #slots
+     if group_size == 0 then s.snapshot = nil; return end
+-    if s.mode == post and not s.number then
++    if s.mode == post and not s.number and not s.reorder_with_post then
+         local snap = {prefix = prefix, words = {}, size = 0, front = words[1]}
+         for _, word in ipairs(words) do
+             if not snap.words[word] then

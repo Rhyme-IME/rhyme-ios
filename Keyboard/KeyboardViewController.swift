@@ -179,7 +179,7 @@ final class KeyboardViewController: UIInputViewController {
         session.onFailure = { [weak self] in self?.message.text = $0.localizedDescription }
         self.session = session
         if settings.haptics { haptics.prepare() }
-        session.start(schema: settings.layout.schema)
+        session.start(settings)
         relayout()
     }
 

@@ -25,6 +25,8 @@ rm -rf "$shared"
 mkdir -p "$shared"
 unzip -q "$archive" -d "$shared"
 rm -rf "$shared/custom" "$shared/AGENTS.md" "$shared/weasel.yaml"
+# 补丁对不上时会报错，升级万象后需要重新核对。
+patch -s -f -p1 -d "$shared" < "$root/scripts/user_predict.patch"
 cat > "$shared/default.custom.yaml" <<'YAML'
 patch:
   schema_list:

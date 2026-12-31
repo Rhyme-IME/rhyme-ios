@@ -30,6 +30,9 @@ IPA 由 `.github/workflows/build.yml` 构建。推送会取消同一分支上正
 - 静态库必须用 `-force_load` 链接。lua、octagram 插件靠静态构造函数注册，普通链接会丢掉它们且不报错。
 - 传给 librime 的路径必须是绝对路径，万象的 Lua 脚本会直接拼接。
 - App Group 组名在运行时由 `Storage` 读取，侧载工具会改写它，不要直接使用声明值。
+- 万象的个性化选项集中在 `Shared/WanxiangOptions.swift`，由 `RimeEngine.open` 应用：运行时开关用 `set_option`，写在方案里的配置在载入方案前改内存副本，都不需要重新部署。新增选项前先用真实引擎确认它在手机键盘上有效果，并在 `Engine/Tests` 的 `testOptions` 中验证。
+- 模糊音需要单独的拼音索引，由 `RimeEngine.buildPrism` 在设备上生成到用户目录。`user_dict` 仍是 `wanxiang`，不影响词库互通。
+- `scripts/user_predict.patch` 修改了万象的 `user_predict.lua`：让联想和上下文调频同时生效，并在繁体下按转换前的词学习。升级万象时要重新核对。
 - 键盘的尺寸和颜色以 `Reference` 的采集结果为准，不凭印象调整。真机与模拟器不一致时以真机截图为准，例如小写字母的基线。
 - 键盘高度固定，按键始终按底边对齐原生。系统有时会在扩展上方多留 17pt，扩展读不到也去不掉，不要再根据临时高度、通知等线索推断并扣减：换一个宿主 App 就会判断错，使候选栏被压扁。数值由宿主进程里的 UIKit 计算（`+[UIKeyboardImpl shouldPadTopOfKeyboardForOrientation:]` 为真时加 `24 − keyplanePadding`，系统布局尚未载入时为 0），依据都在宿主 App 的内存里，扩展没有接口能修改。
 - 浅色键帽的颜色来自 `KeyFillView` 的滤镜，结果略超纯白，截图会截断到 255，不能靠截图判断颜色是否一致。要验证滤镜是否生效，可临时把底色改成黑色，生效时键帽仍是白色。

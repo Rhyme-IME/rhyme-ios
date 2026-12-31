@@ -48,6 +48,8 @@ enum NinePinyin {
 
     /// 已经选过字的部分在组字串里是汉字，剩余部分是拼音，由此推算输入串中未选字的起点。
     private static func unconfirmedStart(input: String, preedit: String) -> String.Index? {
+        // 打开声调显示时，组字串里的拼音带声调符号。
+        let preedit = preedit.folding(options: .diacriticInsensitive, locale: nil)
         guard let lastWord = preedit.lastIndex(where: { !$0.isASCII }) else { return input.startIndex }
         let rest = code(String(preedit[preedit.index(after: lastWord)...].filter(\.isLetter)))
         var remaining = Array(rest)

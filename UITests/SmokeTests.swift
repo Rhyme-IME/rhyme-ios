@@ -186,6 +186,70 @@ final class SmokeTests: XCTestCase {
         checkHeight(app, "height-5-nine-dismissed", key: "ABC", expected: 93)
     }
 
+    /// 在 App 里打开的万象选项要在键盘上生效。模糊音还要在扩展里生成索引。
+    func testWanxiangOptions() throws {
+        let app = XCUIApplication()
+        app.launch()
+        XCTAssertTrue(app.buttons["打开系统设置"].waitForExistence(timeout: 20), "App 没有启动")
+        try enableKeyboard(from: app)
+        element(app, "拼音 26 键").tap()
+        open("万象设置", in: app)
+        turnOn("表情候选", in: app)
+        open("模糊音", in: app)
+        turnOn("z / zh", in: app)
+        record(app, "options-fuzzy")
+        app.navigationBars.buttons.firstMatch.tap()
+        settle()
+        record(app, "options")
+        app.navigationBars.buttons.firstMatch.tap()
+        settle()
+
+        app.terminate()
+        app.launch()
+        element(app, "trial").tap()
+        switchToRime(app)
+        for (keys, word) in [("weixiao", "😊"), ("zongguo", "中国")] {
+            for key in keys { element(app, String(key)).tap() }
+            let appeared = element(app, word).waitForExistence(timeout: 15)
+            record(app, "options-\(keys)")
+            XCTAssertTrue(appeared, "输入 \(keys) 没有出现“\(word)”")
+            for _ in keys { element(app, "删除").tap() }
+        }
+
+        app.terminate()
+        app.launch()
+        open("万象设置", in: app)
+        let reset = app.buttons["恢复默认设置"]
+        for _ in 0..<6 where !(reset.exists && reset.isHittable) { app.swipeUp(velocity: .slow) }
+        settle()
+        reset.firstMatch.tap()
+        settle()
+        record(app, "options-reset")
+        // 确认框里的按钮与页面上的同名，后出现的排在最后。
+        let buttons = app.buttons.matching(identifier: "恢复默认设置").allElementsBoundByIndex
+        XCTAssertGreaterThan(buttons.count, 1, "没有弹出确认框")
+        buttons.last?.tap()
+        settle()
+        XCTAssertFalse(reset.firstMatch.isEnabled, "没有恢复默认设置")
+    }
+
+    private func open(_ name: String, in app: XCUIApplication) {
+        let link = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+        for _ in 0..<6 where !(link.exists && link.isHittable) { app.swipeUp(velocity: .slow) }
+        settle()
+        link.tap()
+        XCTAssertTrue(app.navigationBars[name].waitForExistence(timeout: 10), "没有打开“\(name)”")
+    }
+
+    private func turnOn(_ name: String, in app: XCUIApplication) {
+        let toggle = app.switches[name].firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 10), "找不到开关“\(name)”")
+        // 元素范围是整行，点右侧才会切换。
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        settle()
+        XCTAssertEqual(toggle.value as? String, "1", "“\(name)”没有打开")
+    }
+
     private func openNextPageAndReturn(_ app: XCUIApplication) {
         let link = app.buttons["开源许可"]
         for _ in 0..<5 where !(link.exists && link.isHittable) { app.swipeUp(velocity: .slow) }

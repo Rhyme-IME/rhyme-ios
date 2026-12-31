@@ -5,7 +5,7 @@
 万象拼音 v18.4.3（amzxyz）
 https://github.com/amzxyz/rime_wanxiang
 以 CC BY 4.0 协议发布：https://creativecommons.org/licenses/by/4.0/
-改动：移除示例配置和桌面端皮肤，添加方案列表配置，并预先编译词库。
+改动：移除示例配置和桌面端皮肤，添加方案列表配置，修改 user_predict.lua 使联想与上下文调频同时生效，并预先编译词库。
 
 ========================================================================
 librime 1.19.1

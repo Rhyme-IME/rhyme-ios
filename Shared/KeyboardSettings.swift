@@ -21,18 +21,24 @@ struct KeyboardSettings: Codable, Equatable {
     /// 系统的“键盘反馈”开关不对扩展开放，所以单独设置。
     var haptics = true
 
-    init() {}
-
-    /// 旧版本保存的文件缺少后来新增的字段，缺失时用默认值，不丢弃整个文件。
-    init(from decoder: any Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        layout = try container.decodeIfPresent(Layout.self, forKey: .layout) ?? .full
-        haptics = try container.decodeIfPresent(Bool.self, forKey: .haptics) ?? true
-    }
+    var wanxiang = WanxiangOptions()
 
     static func load(from storage: Storage) -> KeyboardSettings {
         guard let data = try? Data(contentsOf: url(storage)) else { return KeyboardSettings() }
-        return (try? JSONDecoder().decode(KeyboardSettings.self, from: data)) ?? KeyboardSettings()
+        return decode(data)
+    }
+
+    /// 旧版本保存的文件缺少后来新增的字段，用默认值补齐，不丢弃整个文件。
+    static func decode(_ data: Data) -> KeyboardSettings {
+        func merged(_ base: Any, _ new: Any) -> Any {
+            guard let base = base as? [String: Any], let new = new as? [String: Any] else { return new }
+            return base.merging(new) { merged($0, $1) }
+        }
+        guard let defaults = try? JSONSerialization.jsonObject(with: JSONEncoder().encode(KeyboardSettings())),
+              let saved = try? JSONSerialization.jsonObject(with: data),
+              let complete = try? JSONSerialization.data(withJSONObject: merged(defaults, saved))
+        else { return KeyboardSettings() }
+        return (try? JSONDecoder().decode(KeyboardSettings.self, from: complete)) ?? KeyboardSettings()
     }
 
     func save(to storage: Storage) throws {

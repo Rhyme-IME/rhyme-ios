@@ -238,13 +238,13 @@ func testSessionHandover() {
         let deadline = Date().addingTimeInterval(20)
         while last.state.preedit != "ni hao", letters.count < 5, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
     }
-    new.start(schema: "wanxiang")
-    old.start(schema: "wanxiang")
+    new.start(KeyboardSettings())
+    old.start(KeyboardSettings())
     for key in "nihao" { new.send(key) }
     run()
     check("引擎被抢走后仍能输入中文", last.candidates.first == "你好" && letters.isEmpty, "\(last.candidates.first ?? "无") \(letters)")
     new.clear()
-    old.start(schema: "wanxiang")
+    old.start(KeyboardSettings())
     old.stop()
     for key in "nihao" { new.send(key) }
     run()
@@ -278,6 +278,124 @@ func testBusyDictionary() throws {
     check("占用结束后个人词频仍在", type(engine, "shishi").first == "逝世", "\(type(engine, "shishi").prefix(3))")
     engine.close()
     check("没有把词库当成损坏", !FileManager.default.fileExists(atPath: user.appending(component: "wanxiang.userdb.old").path))
+}
+
+/// 每个选项打开后都要有实际效果，恢复默认后也要能还原。
+func testOptions() throws {
+    let engine = RimeEngine(sharedDirectory: shared, userDirectory: work.appending(component: "options"))
+    func run(_ schema: String, _ change: (inout WanxiangOptions) -> Void = { _ in }) throws {
+        var options = WanxiangOptions()
+        change(&options)
+        try engine.open(schema: schema, options: options)
+    }
+    /// 打开选项前后的候选都要符合预期。
+    func compare(_ name: String, _ schema: String, _ keys: String, limit: Int = 20, _ change: (inout WanxiangOptions) -> Void, _ passes: ([String]) -> Bool) throws {
+        func words() -> [String] {
+            engine.clear()
+            for key in keys.unicodeScalars { engine.process(key: Int32(key.value)) }
+            return engine.candidates(limit: limit)
+        }
+        try run(schema)
+        let before = words()
+        try run(schema, change)
+        let after = words()
+        try run(schema)
+        let restored = words()
+        engine.clear()
+        check("\(schema) \(name)", !passes(before) && passes(after) && restored == before, "\(before.prefix(6)) → \(after.prefix(6)) → \(restored.prefix(6))")
+    }
+    for (schema, nine) in [("wanxiang", false), ("wanxiang_t9", true)] {
+        try compare("繁体", schema, nine ? "329426" : "fazhan", { $0.script = .traditional }) { $0.contains("發展") }
+        try compare("香港繁体", schema, nine ? "54868" : "litou", { $0.script = .hongKong }) { $0.contains("裏頭") }
+        try compare("台湾繁体", schema, nine ? "54868" : "litou", { $0.script = .taiwan }) { $0.contains("裡頭") }
+        try compare("表情候选", schema, nine ? "9349426" : "weixiao", { $0.emoji = true }) { $0.contains("😊") }
+        try compare("模糊音", schema, nine ? "966486" : "zongguo", { $0.fuzzy = [.zZh] }) { $0.contains("中国") }
+        try compare("全部模糊音", schema, nine ? "548624" : "liunai", { $0.fuzzy = Set(WanxiangOptions.Fuzzy.allCases) }) { $0.contains("牛奶") }
+        try compare("退格重打交换首选", schema, (nine ? "744744" : "shishi") + "\u{ff08}" + (nine ? "4" : "i"), { $0.swapsOnRetype = true }) { $0.first == "事实" }
+        try run(schema) { $0.showsTones = true }
+        _ = type(engine, nine ? "64426" : "nihao")
+        check("\(schema) 显示声调", engine.state.preedit == "nǐ hǎo", engine.state.preedit)
+        if nine { check("显示声调时仍能选拼音", NinePinyin.choices(input: engine.input, preedit: engine.state.preedit) == ["mi", "ni", "o"]) }
+    }
+    try compare("隐藏生僻字", "wanxiang", "yi", limit: 1000, { $0.hidesRareCharacters = true }) { !$0.contains("弬") && $0.contains("一") }
+    try compare("按键纠错", "wanxiang", "jintuan", { $0.corrects = true }) { $0.contains("今天") }
+    try compare("关闭长词补全", "wanxiang", "zhonghuarenm", { $0.completes = false }) { !$0.contains("中华人民共和国") }
+    try compare("关闭英文单词", "wanxiang", "hello", { $0.englishWords = false }) { !$0.contains("hello") }
+    try compare("英文翻译", "wanxiang", "apple", { $0.translatesEnglish = true }) { $0.contains("苹果") }
+    try compare("关闭简码", "wanxiang_t9", "96", { $0.abbreviations = false }) { !$0.contains("我们") }
+    for (spaces, expected) in [(true, " world"), (false, "world")] {
+        try run("wanxiang") { $0.spacesEnglish = spaces }
+        var commit: String?
+        for word in ["hello", "world"] {
+            engine.select(type(engine, word).firstIndex { $0.trimmingCharacters(in: .whitespaces) == word } ?? 0)
+            commit = engine.takeCommit()
+        }
+        check("英文自动加空格：\(spaces)", commit == expected, commit ?? "无")
+        engine.close()
+    }
+    let prisms = try FileManager.default.contentsOfDirectory(atPath: work.appending(components: "options", "build").path)
+    check("每种布局只保留一份模糊音索引", prisms.filter { $0.contains("_fuzzy_") }.count == 2, "\(prisms)")
+}
+
+/// 同音词按上一个词分别排序。两个上文各学一个词，才能与普通词频区分开。
+func testContext() throws {
+    for (schema, we, they, word) in [("wanxiang", "women", "tamen", "shishi"), ("wanxiang_t9", "96636", "82636", "744744")] {
+        for script in [WanxiangOptions.Script.simplified, .traditional] {
+            let traditional = script == .traditional
+            let user = work.appending(component: "context-\(schema)-\(script.rawValue)")
+            let engine = RimeEngine(sharedDirectory: shared, userDirectory: user)
+            var options = WanxiangOptions()
+            options.script = script
+            func commit(_ keys: String, _ text: String) {
+                guard let index = type(engine, keys).firstIndex(of: text) else { return }
+                engine.select(index)
+                _ = engine.takeCommit()
+            }
+            let us = traditional ? "我們" : "我们", them = traditional ? "他們" : "他们", first = traditional ? "實施" : "实施"
+            func ranks() -> [String] {
+                commit(we, us)
+                let afterUs = type(engine, word).first ?? ""
+                engine.clear()
+                commit(they, them)
+                return [afterUs, type(engine, word).first ?? ""]
+            }
+            try engine.open(schema: schema, options: options)
+            for _ in 0..<3 { commit(we, us); commit(word, first); commit(they, them); commit(word, "逝世") }
+            commit(we, us)
+            check("\(schema) \(script.title) 联想", engine.isPredicting && engine.candidates(limit: 5).contains(first), "\(engine.candidates(limit: 5))")
+            check("\(schema) \(script.title) 个人上下文调频", ranks() == [first, "逝世"], "\(ranks())")
+            options.predictsNextWord = false
+            try engine.open(schema: schema, options: options)
+            commit(we, us)
+            check("\(schema) \(script.title) 关闭联想", !engine.isPredicting)
+            check("\(schema) \(script.title) 只开调频", ranks() == [first, "逝世"], "\(ranks())")
+            options.ranksByPersonalContext = false
+            try engine.open(schema: schema, options: options)
+            check("\(schema) \(script.title) 关闭调频", ranks() == ["逝世", "逝世"], "\(ranks())")
+
+            // 关闭个人词库后，词频不起作用，也不再增加记录。
+            options = WanxiangOptions()
+            options.script = script
+            options.usesPersonalDictionary = false
+            try engine.open(schema: schema, options: options)
+            let plain = type(engine, word).first
+            for _ in 0..<3 { commit(we, us); commit(word, traditional ? "實時" : "实时") }
+            options.usesPersonalDictionary = true
+            try engine.open(schema: schema, options: options)
+            let words = type(engine, word)
+            check("\(schema) \(script.title) 关闭个人词库", ["试试", "試試"].contains(plain) && words.first == "逝世", "\(plain ?? "无") \(words.prefix(4))")
+            engine.close()
+        }
+    }
+}
+
+/// 旧版本保存的设置缺少新字段，已有的值要保留。
+func testSettings() {
+    let old = KeyboardSettings.decode(Data(#"{"layout":"nine","haptics":false}"#.utf8))
+    check("读取旧版设置", old.layout == .nine && !old.haptics && old.wanxiang == WanxiangOptions(), "\(old)")
+    let partial = KeyboardSettings.decode(Data(#"{"layout":"nine","wanxiang":{"emoji":true}}"#.utf8))
+    check("补齐缺少的万象选项", partial.layout == .nine && partial.wanxiang.emoji && partial.wanxiang.completes, "\(partial)")
+    check("设置文件损坏时用默认值", KeyboardSettings.decode(Data("x".utf8)) == KeyboardSettings())
 }
 
 /// 模拟一个输入框，手指在空格上滑动时光标应连续移动，并能换行。
@@ -322,6 +440,9 @@ do {
         testSessionHandover()
         try testBusyDictionary()
         testTrackpad()
+        try testOptions()
+        try testContext()
+        testSettings()
     default: fatalError("未知命令：\(arguments[1])")
     }
 } catch {

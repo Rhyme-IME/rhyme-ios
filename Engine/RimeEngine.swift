@@ -60,12 +60,15 @@ final class RimeEngine {
 
     var isOpen: Bool { session != 0 }
 
-    func open(schema: String) throws {
+    func open(schema: String, options: WanxiangOptions = WanxiangOptions()) throws {
         // 方案不存在时 librime 仍会返回成功，并把它报告为当前方案，所以要先检查编译产物。
         guard isDeployed(schema) else {
             close()
             throw Failure.schemaUnavailable(schema)
         }
+        let prism = fuzzyPrism(schema, options.fuzzy)
+        // 生成索引要切换到维护模式，不能在打开时进行。
+        if let prism, isOpen, !hasPrism(prism) { close() }
         if !isOpen {
             // librime 是进程级单例，另一个实例还开着时再次初始化会使它持有的会话失效。
             Self.owner?.close()
@@ -74,6 +77,7 @@ final class RimeEngine {
                 temporaryDirectory = FileManager.default.temporaryDirectory.appending(component: "rime-\(UUID().uuidString)")
             }
             do {
+                if let prism, !hasPrism(prism) { try? buildPrism(prism, schema: schema, fuzzy: options.fuzzy) }
                 try start(.input)
             } catch {
                 releaseDirectory()
@@ -87,15 +91,21 @@ final class RimeEngine {
                 throw Failure.cannotStart
             }
         }
+        // 在内存里改方案配置，不必重新部署。librime 只缓存正在使用的配置，所以载入方案期间不能关闭它。
+        var config = RimeConfig()
+        guard api.pointee.schema_open(schema, &config) != 0 else {
+            close()
+            throw Failure.schemaUnavailable(schema)
+        }
+        defer { _ = api.pointee.config_close(&config) }
+        for (path, isOn) in options.flags { _ = api.pointee.config_set_bool(&config, path, isOn ? 1 : 0) }
+        for (path, value) in options.strings { _ = api.pointee.config_set_string(&config, path, value) }
+        _ = api.pointee.config_set_string(&config, "translator/prism", prism.flatMap { hasPrism($0) ? $0 : nil } ?? schema)
         guard api.pointee.select_schema(session, schema) != 0 else {
             close()
             throw Failure.schemaUnavailable(schema)
         }
-        // 万象会把表情、翻译等提示拼进组字串，而组字串要原样显示在输入框里。
-        setOption("super_tips", false)
-        // 上屏后根据个人习惯联想下一个词。这两个选项互斥，要先关掉“关闭预测”。
-        setOption("user_predict_off", false)
-        setOption("user_predict_post", true)
+        for (name, isOn) in options.switches { api.pointee.set_option(session, name, isOn ? 1 : 0) }
     }
 
     private func isDeployed(_ schema: String) -> Bool {
@@ -165,10 +175,6 @@ final class RimeEngine {
     /// 正在显示上屏后的联想词。librime 这时也报告为组字状态，但没有任何输入。
     var isPredicting: Bool { isOpen && input.isEmpty && !candidates(limit: 1).isEmpty }
 
-    private func setOption(_ name: String, _ value: Bool) {
-        if isOpen { api.pointee.set_option(session, name, value ? 1 : 0) }
-    }
-
     /// 取出待上屏文字，取出后引擎内即清空。
     func takeCommit() -> String? {
         guard isOpen else { return nil }
@@ -210,6 +216,70 @@ final class RimeEngine {
             items.append(iterator.candidate.text.map { String(cString: $0) } ?? "")
         }
         return items
+    }
+
+    // MARK: 模糊音
+
+    private static let fuzzyMark = "_fuzzy_"
+
+    private var prismDirectory: URL { (temporaryDirectory ?? userDirectory).appending(component: "build") }
+
+    private func hasPrism(_ name: String) -> Bool {
+        FileManager.default.fileExists(atPath: prismDirectory.appending(component: "\(name).prism.bin").path)
+    }
+
+    /// 每种模糊音组合对应一份拼音索引。名称包含内置索引的校验值，升级万象后会重新生成。
+    private func fuzzyPrism(_ schema: String, _ fuzzy: Set<WanxiangOptions.Fuzzy>) -> String? {
+        guard !fuzzy.isEmpty,
+              let file = try? FileHandle(forReadingFrom: sharedDirectory.appending(components: "build", "\(schema).prism.bin"))
+        else { return nil }
+        defer { try? file.close() }
+        // librime 在 32 字节的格式名之后依次存放词典和方案的校验值，各 4 字节。
+        guard let header = try? file.read(upToCount: 40), header.count == 40 else { return nil }
+        let checksum = header.suffix(8).map { String(format: "%02x", $0) }.joined()
+        return schema + Self.fuzzyMark + checksum + "_" + fuzzy.map(\.rawValue).sorted().joined(separator: "-")
+    }
+
+    /// 生成失败时沿用内置索引，仍能打字。
+    private func buildPrism(_ name: String, schema: String, fuzzy: Set<WanxiangOptions.Fuzzy>) throws {
+        try start(.maintenance)
+        defer { api.pointee.finalize() }
+        guard var rules = spellingRules(schema) else { return }
+        // 9 键的规则最后会把字母转成数字，模糊音必须插在转换之前。
+        let position = rules.firstIndex { $0.hasPrefix("derive/^(.*)$/\\U") } ?? rules.endIndex
+        rules.insert(contentsOf: WanxiangOptions.Fuzzy.allCases.filter(fuzzy.contains).flatMap(\.rules), at: position)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .withoutEscapingSlashes
+        let algebra = String(decoding: try encoder.encode(rules), as: UTF8.self)
+
+        let files = FileManager.default
+        let source = prismDirectory.deletingLastPathComponent().appending(component: "\(name).schema.yaml")
+        for old in (try? files.contentsOfDirectory(at: prismDirectory, includingPropertiesForKeys: nil)) ?? []
+        where old.lastPathComponent.hasPrefix(schema + Self.fuzzyMark) { try? files.removeItem(at: old) }
+        try """
+        schema: {schema_id: \(name), version: "1"}
+        speller: {algebra: \(algebra)}
+        translator: {dictionary: wanxiang, prism: \(name)}
+
+        """.write(to: source, atomically: true, encoding: .utf8)
+        _ = api.pointee.deploy_schema(source.path)
+        try? files.removeItem(at: source)
+        try? files.removeItem(at: prismDirectory.appending(component: "\(name).schema.yaml"))
+    }
+
+    private func spellingRules(_ schema: String) -> [String]? {
+        var config = RimeConfig()
+        guard api.pointee.schema_open(schema, &config) != 0 else { return nil }
+        defer { _ = api.pointee.config_close(&config) }
+        var iterator = RimeConfigIterator()
+        guard api.pointee.config_begin_list(&iterator, &config, "speller/algebra") != 0 else { return nil }
+        defer { api.pointee.config_end(&iterator) }
+        var rules: [String] = []
+        while api.pointee.config_next(&iterator) != 0 {
+            guard let rule = api.pointee.config_get_cstring(&config, iterator.path) else { return nil }
+            rules.append(String(cString: rule))
+        }
+        return rules.isEmpty ? nil : rules
     }
 
     // MARK: 维护（只在主 App 中调用）

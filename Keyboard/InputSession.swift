@@ -38,9 +38,10 @@ final class InputSession {
     private static let queue = DispatchQueue(label: "rime.input", qos: .userInteractive)
     private var queue: DispatchQueue { Self.queue }
     private let engine: RimeEngine
-    private var isNine = false
-    /// 正在使用的方案，停止后为空。只在队列上访问。
-    private var schema: String?
+    /// 正在使用的设置，停止后为空。只在队列上访问。
+    private var settings: KeyboardSettings?
+    private var isNine: Bool { settings?.layout == .nine }
+    private var commonWords = InputSession.commonWords
 
     init(storage: Storage) {
         engine = RimeEngine(sharedDirectory: storage.sharedSupport, userDirectory: storage.user)
@@ -51,18 +52,20 @@ final class InputSession {
         Self.queue.async { [engine] in engine.close() }
     }
 
-    func start(schema: String) {
+    func start(_ settings: KeyboardSettings) {
         queue.async { [self] in
-            self.schema = schema
-            isNine = schema == KeyboardSettings.Layout.nine.schema
+            self.settings = settings
+            if settings.wanxiang.script != .simplified {
+                commonWords = Self.commonWords.map { $0.applyingTransform(StringTransform("Hans-Hant"), reverse: false) ?? $0 }
+            }
             if open() { publish() }
         }
     }
 
     private func open() -> Bool {
-        guard let schema else { return false }
+        guard let settings else { return false }
         do {
-            try engine.open(schema: schema)
+            try engine.open(schema: settings.layout.schema, options: settings.wanxiang)
             return true
         } catch {
             DispatchQueue.main.async { self.onFailure(error) }
@@ -84,7 +87,7 @@ final class InputSession {
     /// 同步等待引擎关闭：扩展随时可能被挂起，挂起时不能还持有词库文件锁。
     func stop() {
         queue.sync {
-            schema = nil
+            settings = nil
             engine.close()
         }
     }
@@ -137,7 +140,7 @@ final class InputSession {
     /// 没有输入时的候选：先是联想词，后面补常用字词，与原生键盘一样始终有内容。
     private func idleCandidates() -> [String] {
         let predicted = engine.candidates(limit: Self.initialCandidates)
-        return predicted + Self.commonWords.filter { !predicted.contains($0) }
+        return predicted + commonWords.filter { !predicted.contains($0) }
     }
 
     private static let commonWords = [
