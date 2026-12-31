@@ -162,6 +162,22 @@ final class CaptureTests: XCTestCase {
         try record(app, "expanded-\(appearance)")
     }
 
+    /// 反复展开和收起候选，动画过程由工作流录屏。
+    func testExpandAnimation() throws {
+        let app = launch("sw=Pinyin-Simplified")
+        for key in ["n", "i"] { tap(app, [key]) }
+        let bar = app.buttons["More suggestions"].firstMatch
+        XCTAssertTrue(bar.waitForExistence(timeout: 5), "找不到展开候选的按钮")
+        // 收起按钮的名称未知，但位置与展开按钮相同，所以按坐标点。
+        let center = CGVector(dx: bar.frame.midX, dy: bar.frame.midY)
+        let button = app.coordinate(withNormalizedOffset: .zero).withOffset(center)
+        for index in 0..<6 {
+            button.tap()
+            RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+            if index < 2 { try record(app, "animation-\(index)") }
+        }
+    }
+
     func testLandscape() throws {
         XCUIDevice.shared.orientation = .landscapeLeft
         defer { XCUIDevice.shared.orientation = .portrait }
