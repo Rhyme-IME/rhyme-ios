@@ -1,7 +1,7 @@
 import XCTest
 
-/// 在模拟器里真正弹出韵书键盘并打字，验证扩展能启动、引擎能出词、文字能上屏。
-/// 键盘按用户的实际步骤启用：从 App 进入系统设置，打开“韵书”和“允许完全访问”。
+/// 在模拟器里真正弹出“韵”键盘并打字，验证扩展能启动、引擎能出词、文字能上屏。
+/// 键盘按用户的实际步骤启用：从 App 进入系统设置，打开“韵”和“允许完全访问”。
 final class SmokeTests: XCTestCase {
     private static var isKeyboardEnabled = false
     /// 按键名 → 它的顶边位置。键盘贴着屏幕底部，所以这个位置不受顶部留白影响。
@@ -62,7 +62,7 @@ final class SmokeTests: XCTestCase {
         let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
         settings.terminate()
         for round in 1...4 {
-            // 让另一个 App 也弹出韵书，两边的键盘会争用引擎。
+            // 让另一个 App 也弹出“韵”，两边的键盘会争用引擎。
             settings.activate()
             let search = settings.searchFields.firstMatch
             if search.waitForExistence(timeout: 10), search.isHittable { search.tap() }
@@ -71,7 +71,7 @@ final class SmokeTests: XCTestCase {
             app.activate()
             if round.isMultiple(of: 2) { settle() }
             if !isKeyboardShown(app) { field.tap() }
-            // 系统可能换回自带键盘，或弹出盖住键盘的引导页，这时按键点不到韵书。
+            // 系统可能换回自带键盘，或弹出盖住键盘的引导页，这时按键点不到“韵”。
             switchToRime(app)
             for key in ["n", "i", "h", "a", "o"] { element(app, key).tap() }
             let candidate = element(app, "你好")
@@ -388,7 +388,7 @@ final class SmokeTests: XCTestCase {
             keyTop = known
         } else {
             // 扩展崩溃后系统会换回自带键盘，它的高度本来就正确。
-            return XCTFail("\(name)：显示的不是韵书键盘，或读不到按键")
+            return XCTFail("\(name)：显示的不是“韵”键盘，或读不到按键")
         }
         let width = app.frame.width, height = app.frame.height
         // 逐个查询元素时界面可能已经变化，所以从一次快照中读取全部位置。
@@ -450,7 +450,7 @@ final class SmokeTests: XCTestCase {
         verify("1 ～《")
     }
 
-    /// 切到韵书，输入 ni hao，选择候选并确认上屏。
+    /// 切到“韵”，输入 ni hao，选择候选并确认上屏。
     private func type(_ keys: [String], in app: XCUIApplication, name: String) {
         let field = element(app, "trial")
         XCTAssertTrue(field.waitForExistence(timeout: 20), "找不到输入框")
@@ -471,7 +471,7 @@ final class SmokeTests: XCTestCase {
         XCTAssertEqual(result, .completed, "\(name) 输入框内容：\(String(describing: field.value))")
     }
 
-    /// 只有韵书才有的按键：26 键的“大写”、9 键的“重输”，用来与系统键盘区分。
+    /// 只有“韵”才有的按键：26 键的“大写”、9 键的“重输”，用来与系统键盘区分。
     private func rimeKey(_ app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any).matching(NSPredicate(format: "label IN %@", ["大写", "重输"])).firstMatch
     }
@@ -496,8 +496,8 @@ final class SmokeTests: XCTestCase {
         try tapRow(["键盘", "Keyboard"], in: settings, step: "2-general")
         try tapRow(["键盘", "Keyboards"], in: settings, step: "3-keyboard")
         try tapRow(["添加新键盘", "Add New Keyboard"], in: settings, step: "4-keyboards")
-        try tapRow(["韵书"], in: settings, step: "5-add")
-        try tapRow(["韵书"], in: settings, step: "6-added")
+        try tapRow(["韵"], in: settings, step: "5-add")
+        try tapRow(["韵"], in: settings, step: "6-added")
 
         let toggle = settings.switches.firstMatch
         let found = toggle.waitForExistence(timeout: 10)
@@ -575,12 +575,12 @@ final class SmokeTests: XCTestCase {
             if intro.exists, intro.isHittable {
                 intro.tap()
             } else if globe.exists {
-                // 短按可能只在最近两个键盘之间来回切换。连续失败时从列表明确选择“韵书”。
+                // 短按可能只在最近两个键盘之间来回切换。连续失败时从列表明确选择“韵”。
                 if step >= 2 && step.isMultiple(of: 2) {
                     globe.press(forDuration: 1)
                     record(app, "rime-switch-\(step)-list")
                     let choice = app.descendants(matching: .any).matching(
-                        NSPredicate(format: "label BEGINSWITH[c] %@", "韵书")
+                        NSPredicate(format: "label BEGINSWITH[c] %@", "韵")
                     ).allElementsBoundByIndex.first { [.button, .staticText, .cell, .menuItem].contains($0.elementType) && $0.frame.minY > app.frame.midY && $0.isHittable }
                     if let choice { choice.tap() } else { globe.tap() }
                 } else {
@@ -592,7 +592,7 @@ final class SmokeTests: XCTestCase {
             }
         }
         record(app, "rime-missing")
-        XCTFail("没有切换到韵书键盘")
+        XCTFail("没有切换到“韵”键盘")
     }
 
     private func record(_ app: XCUIApplication, _ name: String) {

@@ -96,7 +96,7 @@ struct LogView: View {
     /// 导出当前筛选出的内容，开头注明版本，方便排查。
     private func text(_ rows: [Row]) -> String {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
-        let header = "韵书 \(version)，iOS \(ProcessInfo.processInfo.operatingSystemVersionString)"
+        let header = "韵 \(version)，iOS \(ProcessInfo.processInfo.operatingSystemVersionString)"
         return ([header] + rows.map {
             "\(Self.time($0.entry))  \($0.source.rawValue)\($0.entry.isFailure ? "  异常" : "")  \($0.entry.text)"
         }).joined(separator: "\n")

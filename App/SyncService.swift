@@ -230,7 +230,7 @@ final class SyncService {
         )
     }
 
-    /// 用户可能正用韵书键盘填写设置，此时词库被键盘扩展锁住。
+    /// 用户可能正用“韵”键盘填写设置，此时词库被键盘扩展锁住。
     /// 先收起键盘，再给扩展留出关闭引擎的时间。
     private func mergeAfterReleasingKeyboard() async throws {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)

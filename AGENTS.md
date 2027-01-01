@@ -1,4 +1,4 @@
-# 韵书（Yunshu）for iOS
+# 韵（Rhyme）for iOS
 
 iOS 输入法，使用 Rime 引擎：主 App 负责设置和 WebDAV 同步，键盘扩展负责输入，两者通过 App Group 共享词库。
 
@@ -25,8 +25,8 @@ IPA 由 `.github/workflows/build.yml` 构建。推送会取消同一分支上正
 
 ## 约定
 
-- 名称：“韵书”（英文 Yunshu）指输入法本身，“万象”只指输入方案和词库，Rime 只指引擎。包名 `dev.sor85.rime`、App Group、数据目录、同步目录 `Rime/sync` 以及代码中的类型名保留旧名称：改动包名或 App Group 后，系统会当成另一个应用，读不到原有的词库和设置。
-- yunshu-mac 把本仓库作为子模块，直接编译 `Shared/WanxiangOptions.swift` 和 `Packages/RimeSync/Sources/RimeSync/` 中的部分文件。修改这些文件的路径或类型名之前，要先确认 Mac 端同步修改。
+- 名称：“韵”（英文 Rhyme）指输入法本身，“万象”只指输入方案和词库，Rime 只指引擎。包名 `dev.sor85.rime`、App Group、数据目录、同步目录 `Rime/sync` 以及代码中的类型名保留旧名称：改动包名或 App Group 后，系统会当成另一个应用，读不到原有的词库和设置。
+- rhyme-mac 把本仓库作为子模块，直接编译 `Shared/WanxiangOptions.swift` 和 `Packages/RimeSync/Sources/RimeSync/` 中的部分文件。修改这些文件的路径或类型名之前，要先确认 Mac 端同步修改。
 - librime 是进程级单例，只能在一个串行队列上调用；打开期间持有用户词库的文件锁。扩展挂起前必须关闭引擎，否则进程会被系统终止。
 - 新旧两个键盘控制器会短暂同时存在，所有 `InputSession` 共用一个队列，`RimeEngine` 打开时先关闭另一个实例。切换 App 时旧键盘可能抢走引擎，所以 `InputSession` 处理按键前要确认引擎仍归自己，否则按键会直接上屏字母。
 - librime 读不出方案文件（例如文件描述符不足）时仍返回成功，得到的是空方案，所有按键都会直接上屏字母。`RimeEngine.open` 因此检查 `engine/processors`；`InputSession.send` 发现字母键没有被处理时会重新打开引擎并重试一次。

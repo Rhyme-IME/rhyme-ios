@@ -1,7 +1,7 @@
 #!/bin/bash
 # 生成可以直接导入 iPhone 的“同步短信验证码”快捷指令，包含收到信息时的触发条件。
 # 用法：scripts/build-shortcut.sh [App 的包名] [输出文件]
-# 侧载工具改写过包名时，需要传入改写后的包名，否则快捷指令找不到“韵书”的动作。
+# 侧载工具改写过包名时，需要传入改写后的包名，否则快捷指令找不到“韵”的动作。
 # 只能在 macOS 27 或更高版本上运行：旧系统签名时会丢掉触发条件。签名需要联网。
 set -euo pipefail
 
@@ -59,7 +59,7 @@ workflow = {
             # 重签名后的团队 ID 各不相同，这里只能填占位值。
             "AppIntentDescriptor": {
                 "TeamIdentifier": "0000000000", "BundleIdentifier": bundle,
-                "Name": "韵书", "AppIntentIdentifier": "SyncCodeIntent",
+                "Name": "韵", "AppIntentIdentifier": "SyncCodeIntent",
             },
             "message": {
                 "WFSerializationType": "WFTextTokenString",

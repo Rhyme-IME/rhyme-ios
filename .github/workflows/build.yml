@@ -102,14 +102,14 @@ jobs:
               grep -qF "$text" "$RUNNER_TEMP/strings.txt" || { echo "::error::$binary 没有链接插件：$text"; exit 1; }
             done
           done
-          ./scripts/package-ipa.sh "$app" "$RUNNER_TEMP/Yunshu.ipa"
+          ./scripts/package-ipa.sh "$app" "$RUNNER_TEMP/Rhyme.ipa"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Yunshu-ipa
-          path: ${{ runner.temp }}/Yunshu.ipa
+          name: Rhyme-ipa
+          path: ${{ runner.temp }}/Rhyme.ipa
 
-      - name: 在模拟器中用韵书键盘打字
+      - name: 在模拟器中用“韵”键盘打字
         if: ${{ !inputs.build_only }}
         run: |
           set -euo pipefail
