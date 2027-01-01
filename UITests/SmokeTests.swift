@@ -153,61 +153,6 @@ final class SmokeTests: XCTestCase {
         record(app, "gaps")
     }
 
-    #if GAP_LAB
-    private var mode = "baseline"
-    private func closeForGapTest(_ app: XCUIApplication) {
-        app.staticTexts["启用键盘"].firstMatch.tap()
-        settle()
-        XCTAssertFalse(isKeyboardShown(app), "手动收起失败")
-    }
-
-    func testGapLab() throws {
-        continueAfterFailure = true
-        let app = XCUIApplication()
-        app.launchEnvironment["GAP_MODE"] = mode
-        app.launch()
-        try enableKeyboard(from: app)
-        element(app, "拼音 26 键").tap()
-        element(app, "trial").tap()
-        switchToRime(app)
-        for variant in ["on-swipe", "on-home", "off-swipe", "off-home", "manual", "on-switch"] {
-            mode = variant
-            app.terminate()
-            app.launchEnvironment["GAP_MODE"] = mode
-            app.launch()
-            let field = element(app, "trial")
-            guard field.waitForExistence(timeout: 15) else { XCTFail("\(mode) 缺少输入框"); continue }
-            field.tap()
-            guard rimeKey(app).waitForExistence(timeout: 15) else { XCTFail("\(mode) 没有直接恢复 Rime"); switchToRime(app); continue }
-            checkHeight(app, mode + "-before")
-            if mode == "manual" { closeForGapTest(app) }
-            if mode.hasSuffix("swipe") {
-                let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.999))
-                start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -430)), withVelocity: .fast, thenHoldForDuration: 0)
-                settle()
-                let left = app.state != .runningForeground
-                print("GAP_SWIPE \(mode) left=\(left)")
-                guard left else { record(app, mode + "-not-switched"); XCTFail("系统未接受底边上滑"); continue }
-            } else if mode == "on-switch" {
-                let other = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
-                other.launch()
-                XCTAssertTrue(other.wait(for: .runningForeground, timeout: 10))
-                settle()
-            } else {
-                XCUIDevice.shared.press(.home)
-                settle()
-            }
-            app.activate()
-            settle()
-            let restored = isKeyboardShown(app)
-            print("GAP_FOCUS \(mode) restored=\(restored)")
-            if !restored { field.tap() }
-            checkHeight(app, mode + "-after")
-
-        }
-    }
-    #endif
-
     /// 按键位置不应随切换键盘、切换 App 或收起键盘而变化。
     func testUnchangedHeightAcrossTransitions() throws {
         let app = XCUIApplication()
@@ -229,8 +174,6 @@ final class SmokeTests: XCTestCase {
         settle()
         app.activate()
         checkHeight(app, "height-3-foreground")
-
-
 
         // 9 键比 26 键高，切换后要跟着变。
         dismissKeyboard(app)
@@ -452,11 +395,7 @@ final class SmokeTests: XCTestCase {
         guard let root = try? app.snapshot() else { return XCTFail("\(name)：读不到界面") }
         var tops: [CGFloat] = [], pending: [any XCUIElementSnapshot] = [root]
         // iOS 27 的 app.snapshot() 对扩展子树返回局部坐标，和上面读取按键一样直接查询屏幕坐标。
-        #if GAP_LAB
-        let content = element(app, "rime.keyboard.content." + mode)
-        #else
         let content = element(app, "rime.keyboard.content")
-        #endif
         let contentTop = content.exists ? content.frame.minY : nil
         while let item = pending.popLast() {
             pending += item.children
@@ -469,14 +408,8 @@ final class SmokeTests: XCTestCase {
             XCTAssertEqual(keyTop - contentTop, expected, accuracy: 1.5, "\(name)：扩展内部高度变化")
             print("KEYBOARD_GAP \(name) 底板=\(top) 扩展=\(contentTop) 首行=\(keyTop) 留白=\(contentTop - top)")
         }
-        #if GAP_LAB
-        guard let contentTop else { return XCTFail("\(name)：未加载指定实验或无法读取扩展") }
-        let expectedGap: CGFloat = mode.hasPrefix("off-") && name.hasSuffix("-after") ? 17 : 0
-        XCTAssertEqual(contentTop - top, expectedGap, accuracy: 1.5, "\(name)：系统留白与预期不符")
-        #else
         let distance = keyTop - top
         XCTAssertTrue([expected, expected + 17].contains { abs(distance - $0) <= 1.5 }, "\(name)：第一行按键到键盘顶边 \(distance)pt")
-        #endif
     }
 
     /// 切到 Rime，输入 ni hao，选择候选并确认上屏。

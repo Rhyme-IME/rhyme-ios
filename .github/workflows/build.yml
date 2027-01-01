@@ -11,10 +11,6 @@ on:
         description: 仅构建真机 IPA，不运行测试
         type: boolean
         default: false
-      gap_lab:
-        description: 仅模拟器运行顶部留白对照实验
-        type: boolean
-        default: false
   push:
     branches: [main]
     paths:
@@ -74,7 +70,7 @@ jobs:
         if: steps.macos.outputs.cache-hit != 'true'
         run: ./scripts/build-librime.sh macosx
 
-      - name: 预编译万象词库
+      - name: 预编译万象词库并测试引擎
         env:
           BUILD_ONLY: ${{ inputs.build_only }}
         run: ./scripts/prepare-schema.sh
@@ -124,12 +120,8 @@ jobs:
           xcrun simctl boot "$udid"
           xcrun simctl bootstatus "$udid" -b > /dev/null
           # 模拟器版本需要临时签名，权限声明才会生效。
-          flags=(-derivedDataPath DerivedData CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=-)
-          if [[ '${{ inputs.gap_lab }}' == 'true' ]]; then
-            flags+=('SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) GAP_LAB')
-          fi
           xcodebuild build-for-testing -project Rime.xcodeproj -scheme Rime -destination "$destination" \
-            "${flags[@]}" | tail -40
+            -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- | tail -40
           xcrun simctl install "$udid" DerivedData/Build/Products/Debug-iphonesimulator/Rime.app
           # 先脱离 Xcode 启动一次，用来区分模拟器没有就绪和 App 自身打不开。
           mkdir -p "$RUNNER_TEMP/smoke"
@@ -147,19 +139,15 @@ jobs:
           [ $launched = 1 ] || { echo "::error::App 无法在模拟器中启动"; exit 1; }
           xcrun simctl terminate "$udid" dev.sor85.rime || true
           # 第三方键盘由测试在系统设置中启用，直接写 AppleKeyboards 不会生效。
-          tests=(-parallel-testing-enabled NO)
-          if [[ '${{ inputs.gap_lab }}' == 'true' ]]; then
-            tests+=(-only-testing:RimeUITests/SmokeTests/testGapLab)
-          fi
           xcodebuild test-without-building -project Rime.xcodeproj -scheme Rime -destination "$destination" \
-            -derivedDataPath DerivedData "${tests[@]}" \
+            -derivedDataPath DerivedData -parallel-testing-enabled NO \
             -resultBundlePath "$RUNNER_TEMP/smoke.xcresult" | tee "$RUNNER_TEMP/smoke/xcodebuild.log" | grep -vE "Find the|Requesting snapshot|Checking existence" | tail -400
 
       - name: 导出冒烟测试截图
         if: always() && !inputs.build_only
         run: |
           mkdir -p "$RUNNER_TEMP/smoke"
-          xcrun simctl spawn "$SMOKE_UDID" log show --last 45m --predicate 'subsystem == "dev.sor85.rime"' > "$RUNNER_TEMP/smoke/keyboard.log" || true
+          xcrun simctl spawn "$SMOKE_UDID" log show --last 15m --predicate 'subsystem == "dev.sor85.rime"' > "$RUNNER_TEMP/smoke/keyboard.log" || true
           # 扩展启动失败时不会有自己的日志，要看系统对该进程的记录。
           xcrun simctl spawn "$SMOKE_UDID" log show --last 15m --style compact \
             --predicate '(process == "Keyboard" AND messageType >= 16) OR (eventMessage CONTAINS "dev.sor85.rime.keyboard" AND process IN {"runningboardd", "launchd_sim", "ReportCrash", "SpringBoard", "Rime"})' \

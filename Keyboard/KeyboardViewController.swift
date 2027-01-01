@@ -26,15 +26,6 @@ final class KeyboardViewController: UIInputViewController {
 
     // MARK: 生命周期
 
-    #if GAP_LAB && targetEnvironment(simulator)
-    private lazy var gapMode = (try? String(contentsOf: Storage.current().root.appending(component: "gap-mode"), encoding: .utf8)) ?? "missing"
-
-    private func traceGap(_ event: String) {
-        let info = "mode=\(gapMode) enabled=\(settings.dismissOnAppSwitch) event=\(event) bottomPans=\(bottomPans.allObjects.count) requested=\(requestedDismissal)"
-        Logger(subsystem: "dev.sor85.rime", category: "gap").notice("\(info, privacy: .public)")
-    }
-    #endif
-
     override func viewDidLoad() {
         super.viewDidLoad()
         Self.controllers.add(self)
@@ -55,14 +46,6 @@ final class KeyboardViewController: UIInputViewController {
             content.trailingAnchor.constraint(equalTo: view.trailingAnchor),
         ])
         [pinyinBar, candidateBar, message, keysView].forEach(content.addSubview)
-        #if GAP_LAB && targetEnvironment(simulator)
-        content.accessibilityIdentifier = "rime.keyboard.content.\(gapMode)"
-        // 粉色上半段越过扩展边界，下半段留在扩展内，作为截图对照。
-        let strip = UIView(frame: CGRect(x: 70, y: -15, width: 48, height: 18))
-        strip.backgroundColor = .magenta
-        strip.isUserInteractionEnabled = false
-        content.addSubview(strip)
-        #endif
         pinyinBar.onSelect = { [weak self] in self?.session?.choosePinyin($0) }
 
         keysView.onAction = { [weak self] in self?.perform($0) }
@@ -112,9 +95,6 @@ final class KeyboardViewController: UIInputViewController {
         // 系统在窗口上装有屏幕边缘手势，会推迟甚至吞掉靠边按键的触摸。
         view.window?.gestureRecognizers?.forEach { $0.delaysTouchesBegan = false }
         observeAppSwitch()
-        #if GAP_LAB && targetEnvironment(simulator)
-        traceGap("appeared")
-        #endif
     }
 
     // 只观察窗口已有的底边手势，不在按键上新增会争抢触摸的识别器。
@@ -136,12 +116,7 @@ final class KeyboardViewController: UIInputViewController {
         center.addObserver(self, selector: #selector(hostActive(_:)), name: .NSExtensionHostDidBecomeActive, object: context)
     }
 
-    @objc private func hostResigning(_ notification: Notification) {
-        #if GAP_LAB && targetEnvironment(simulator)
-        traceGap("resign")
-        #endif
-        requestDismissal()
-    }
+    @objc private func hostResigning(_ notification: Notification) { requestDismissal() }
     @objc private func hostActive(_ notification: Notification) { requestedDismissal = false }
 
     private func stopObservingAppSwitch() {
@@ -152,19 +127,13 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     @objc private func bottomPanBegan(_ pan: UIScreenEdgePanGestureRecognizer) {
-        #if GAP_LAB && targetEnvironment(simulator)
-        traceGap("pan-\(pan.state.rawValue)")
-        #endif
         guard pan.state == .began, pan.velocity(in: view).y < 0 else { return }
         requestDismissal()
     }
 
-    @objc private func requestDismissal() {
+    private func requestDismissal() {
         guard settings.dismissOnAppSwitch, isVisible, viewIfLoaded?.window != nil, !requestedDismissal else { return }
         requestedDismissal = true
-        #if GAP_LAB && targetEnvironment(simulator)
-        traceGap("dismiss")
-        #endif
         dismissKeyboard()
     }
 
