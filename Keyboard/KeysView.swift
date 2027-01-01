@@ -54,6 +54,8 @@ final class KeysView: UIView {
         callout = CalloutView(style: style)
         super.init(frame: .zero)
         isMultipleTouchEnabled = true
+        // 半透明时若先合成为一张图，键帽的滤镜取不到背后的底色，键帽会消失，直到淡入结束才出现。
+        layer.allowsGroupOpacity = false
         callout.isHidden = true
         addSubview(callout)
     }
