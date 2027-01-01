@@ -389,6 +389,10 @@ final class KeyboardViewController: UIInputViewController {
         case .nextKeyboard:
             advanceToNextInputMode()
         }
+        if page.returnsToLetters(after: action, layout: settings.layout) {
+            page = .letters
+            relayout()
+        }
     }
 
     // MARK: 光标

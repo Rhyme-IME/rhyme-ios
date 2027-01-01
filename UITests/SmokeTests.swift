@@ -412,6 +412,44 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue([expected, expected + 17].contains { abs(distance - $0) <= 1.5 }, "\(name)：第一行按键到键盘顶边 \(distance)pt")
     }
 
+    /// 在数字页和符号页点按符号后，与原生键盘一样返回或留在当前页。
+    func testReturnsToLetters() throws {
+        let app = XCUIApplication()
+        app.launch()
+        XCTAssertTrue(app.buttons["打开系统设置"].waitForExistence(timeout: 20), "App 没有启动")
+        try enableKeyboard(from: app)
+        element(app, "拼音 26 键").tap()
+        let field = element(app, "trial")
+        field.tap()
+        switchToRime(app)
+        /// - Parameter letter: 只在字母页出现的按键。
+        func check(_ steps: [String], returns: Bool, letter: String = "大写") {
+            for name in steps { element(app, name).tap() }
+            let letters = element(app, letter)
+            XCTAssertEqual(returns ? letters.waitForExistence(timeout: 5) : letters.exists, returns, "点按 \(steps) 后")
+        }
+        func verify(_ text: String) {
+            let typed = expectation(for: NSPredicate(format: "value == %@", text), evaluatedWith: field)
+            XCTAssertEqual(XCTWaiter.wait(for: [typed], timeout: 10), .completed, "输入框内容：\(String(describing: field.value))")
+        }
+        check(["数字", "1", "：", "."], returns: false)
+        check(["，"], returns: true)
+        check(["数字", "更多符号", "～", "…"], returns: false)
+        check(["《"], returns: true)
+        check(["数字", "2", "空格"], returns: true)
+        verify("1：.，～…《2 ")
+
+        app.terminate()
+        app.launch()
+        element(app, "拼音 9 键").tap()
+        field.tap()
+        switchToRime(app)
+        check(["数字", "1", "空格"], returns: false, letter: "选拼音")
+        check(["符号", "～"], returns: false, letter: "选拼音")
+        check(["《"], returns: true, letter: "选拼音")
+        verify("1 ～《")
+    }
+
     /// 切到 Rime，输入 ni hao，选择候选并确认上屏。
     private func type(_ keys: [String], in app: XCUIApplication, name: String) {
         let field = element(app, "trial")

@@ -4,6 +4,23 @@ enum KeyboardPage: Equatable {
     case letters
     case numbers
     case symbols
+
+    /// 点按后仍留在当前页的字符，其余符号都会返回字母页。
+    /// 取自 iOS 27.2 原生拼音键盘，见 `Reference` 的 `testPageReturn` 和 `testPageReturnNine`。
+    private static let staying = Set("0123456789-/：¥.—～$…".map(String.init))
+
+    /// 在数字页或符号页执行 `action` 后，是否自动返回字母页。
+    func returnsToLetters(after action: KeyAction, layout: KeyboardSettings.Layout) -> Bool {
+        // 原生 9 键的数字页点按任何键都不返回。
+        guard self != .letters, !(self == .numbers && layout == .nine) else { return false }
+        return switch action {
+        case .character(let text): !Self.staying.contains(text)
+        case .space: true
+        // 原生 9 键换行后仍留在符号页。
+        case .enter: layout == .full
+        default: false
+        }
+    }
 }
 
 enum KeyAction: Equatable {
