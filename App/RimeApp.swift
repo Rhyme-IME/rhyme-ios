@@ -62,7 +62,7 @@ struct SettingsView: View {
             } header: {
                 Text("启用键盘")
             } footer: {
-                Text("路径：设置 → 通用 → 键盘 → 键盘 → 添加新键盘 → Rime。添加后点按 Rime，打开“允许完全访问”。未打开时，键盘读不到同步的词库。")
+                Text("路径：设置 → 通用 → 键盘 → 键盘 → 添加新键盘 → 韵书。添加后点按“韵书”，打开“允许完全访问”。未打开时，键盘读不到同步的词库。")
             }
 
             Section("键盘布局") {
@@ -120,7 +120,7 @@ struct SettingsView: View {
                 NavigationLink("开源许可") { NoticesView() }
             }
         }
-        .navigationTitle("Rime")
+        .navigationTitle("韵书")
         .onChange(of: settings) { _, new in try? new.save(to: storage) }
         .onChange(of: sync.settingsRevision) { settings = KeyboardSettings.load(from: storage) }
     }
@@ -252,7 +252,7 @@ struct SyncView: View {
             } header: {
                 Text("剪贴板")
             } footer: {
-                Text("Rime 键盘弹出期间，实时上传本机新复制的文字，并取回其他设备最新复制的文字，取回后可直接粘贴。键盘收起后停止。实时取回需要新版 rime-webdav 服务端，连接其他 WebDAV 服务时每 5 秒检查一次。需要打开“允许完全访问”。系统询问是否允许粘贴时，需要选择允许；可在系统设置的 Rime 页面中把“从其他 App 粘贴”改为“允许”。\n\n服务器上只保留最新一条，以明文存放。复制的密码和验证码也可能被上传。打开后，键盘会保存服务器账号并连接该服务器；关闭后，键盘中的账号随即删除，服务器上的最后一条仍然保留。")
+                Text("韵书键盘弹出期间，实时上传本机新复制的文字，并取回其他设备最新复制的文字，取回后可直接粘贴。键盘收起后停止。实时取回需要新版 rime-webdav 服务端，连接其他 WebDAV 服务时每 5 秒检查一次。需要打开“允许完全访问”。系统询问是否允许粘贴时，需要选择允许；可在系统设置的“韵书”页面中把“从其他 App 粘贴”改为“允许”。\n\n服务器上只保留最新一条，以明文存放。复制的密码和验证码也可能被上传。打开后，键盘会保存服务器账号并连接该服务器；关闭后，键盘中的账号随即删除，服务器上的最后一条仍然保留。")
             }
 
             if sync.syncsClipboard {
@@ -261,7 +261,7 @@ struct SyncView: View {
                     if let bundle = Bundle.main.bundleIdentifier, bundle != SyncCodeIntent.declaredBundle {
                         LabeledContent("当前包名", value: bundle)
                             .textSelection(.enabled)
-                        Text("重新签名时包名已改变，下载的快捷指令可能找不到 Rime。需要在快捷指令中删除原动作，重新添加 Rime 的“同步短信验证码”，并把“短信”设为“快捷指令输入”。")
+                        Text("重新签名时包名已改变，下载的快捷指令可能找不到“韵书”。需要在快捷指令中删除原动作，重新添加“韵书”的“同步短信验证码”，并把“短信”设为“快捷指令输入”。")
                             .foregroundStyle(.red)
                     }
                 } header: {

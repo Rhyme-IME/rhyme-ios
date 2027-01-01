@@ -9,12 +9,12 @@ import RimeSync
 struct SyncCodeIntent: AppIntent {
     /// `scripts/build-shortcut.sh` 生成的快捷指令按这个包名查找动作。
     static let declaredBundle = "dev.sor85.rime"
-    static let shortcut = URL(string: "https://raw.githubusercontent.com/Sor85/rime-ios/main/Shortcuts/sync-sms-code.shortcut")!
+    static let shortcut = URL(string: "https://raw.githubusercontent.com/Sor85/yunshu-ios/main/Shortcuts/sync-sms-code.shortcut")!
 
     enum Failure: Error, CustomLocalizedStringResourceConvertible {
         case disabled
 
-        var localizedStringResource: LocalizedStringResource { "需要先在 Rime 的“WebDAV 同步”中打开“同步剪贴板”" }
+        var localizedStringResource: LocalizedStringResource { "需要先在“韵书”的“WebDAV 同步”中打开“同步剪贴板”" }
     }
 
     static let title: LocalizedStringResource = "同步短信验证码"
