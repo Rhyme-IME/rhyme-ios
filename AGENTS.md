@@ -10,6 +10,7 @@ iOS 端 Rime 输入法：主 App 负责设置和 WebDAV 同步，键盘扩展负
 - `Shared/`：两个目标共用的路径和设置。
 - `Packages/RimeSync/`：WebDAV 客户端、快照搬运和剪贴板同步，不依赖 librime。
 - `Reference/`：采集系统原生键盘截图和坐标的独立工程，不随产品发布。
+- `docs/`：暂未实现的方案。`clipboard-background-sync.md` 记录不弹出键盘也能同步剪贴板的做法和待查明的现象。
 
 ## 命令
 
@@ -37,6 +38,7 @@ IPA 由 `.github/workflows/build.yml` 构建。推送会取消同一分支上正
 - 键盘高度固定，按键始终按底边对齐原生。系统有时会在扩展上方多留 17pt，扩展读不到也去不掉，不要再根据临时高度、通知等线索推断并扣减：换一个宿主 App 就会判断错，使候选栏被压扁。数值由宿主进程里的 UIKit 计算（`+[UIKeyboardImpl shouldPadTopOfKeyboardForOrientation:]` 为真时加 `24 − keyplanePadding`，系统布局尚未载入时为 0），依据都在宿主 App 的内存里，扩展没有接口能修改。
 - 上述 17pt 常见于键盘没有收起就切换 App 之后，离开前已经收起则不出现。`KeyboardSettings.dismissOnAppSwitch` 因此在底边上滑或宿主失去活跃状态时收起键盘，默认关闭。真机（iOS 27.3）已确认有效；iOS 27.2 模拟器中键盘会收起，返回后仍多 17pt，所以不能用模拟器判断这个开关是否有效。
 - 浅色键帽的颜色来自 `KeyFillView` 的滤镜，结果略超纯白，截图会截断到 255，不能靠截图判断颜色是否一致。要验证滤镜是否生效，可临时把底色改成黑色，生效时键帽仍是白色。
+- 键帽的滤镜要取到背后的底色才有颜色。`KeysView` 和它的上级视图整体改变透明度时，必须关闭 `allowsGroupOpacity`，否则淡入淡出期间键帽会消失。
 - 展开候选的动画按 `Reference` 的 `testExpandAnimation` 录像还原：0.25 秒，一行候选滑到网格位置，其余各行随下边缘露出，按键淡出。`CandidateBar` 始终占满展开后的范围，收起时靠 `point(inside:)` 把下方的触摸留给按键。
 - 触发范围以 `Reference` 中 `testTouchAreas` 的逐点实测为准。系统会丢掉落在扩展全透明像素上的触摸，所以可触摸区域必须垫 `UIColor.touchable`，不能改回透明。
 - 键盘扩展只有剪贴板同步会联网。账号经 `ClipboardAccess` 放进以 App Group 命名的钥匙串分组，只在用户打开开关时存在，关闭后立即删除；不要写进共享容器的文件，也不要用于其他功能。
