@@ -46,6 +46,7 @@ IPA 由 `.github/workflows/build.yml` 构建。推送会取消同一分支上正
 - 键盘扩展只有剪贴板同步会联网。账号经 `ClipboardAccess` 放进以 App Group 命名的钥匙串分组，只在用户打开开关时存在，关闭后立即删除；不要写进共享容器的文件，也不要用于其他功能。
 - 剪贴板只有 `<同步目录>/clipboard.txt` 一个文件，是“只写本机设备目录”的唯一例外。规则与 rime-webdav 的 `internal/mirror/clipboard.go` 一致，修改时两边都要检查。状态文件和日志只能记录摘要，不能记录原文。实时送达依靠 rime-webdav 的长轮询（`Prefer: wait=秒数`），其他服务器没有返回 `Preference-Applied` 时按间隔检查。
 - 短信验证码由快捷指令交给 `SyncCodeIntent`，在后台的主 App 进程中运行。后台不能读写 `UIPasteboard`，所以只上传，不改动 `clipboard-state.json`。识别规则在 `VerificationCode`，调整时把出错的短信改写后加进 `VerificationCodeTests`，不要提交真实验证码。
+- 剪贴板同步记录由 `ClipboardLog` 写入 `clipboard-log.jsonl`，键盘和主 App 都会追加。只写时间、方向和结果，连内容长度也不写。引擎测试编译 `Shared/` 时没有 `RimeSync` 模块，依赖它的代码不要放进 `Shared/`。
 - 读取 `UIPasteboard` 的内容可能弹出系统询问并阻塞，不能放在主线程；先比较 `changeCount`，没有变化就不读取。
 - 依赖版本以提交号或 SHA-256 锁定在脚本里；升级内置组件时同步更新 `Resources/THIRD_PARTY_NOTICES.txt`。
 

@@ -1,3 +1,4 @@
+import RimeSync
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -234,6 +235,9 @@ struct SyncView: View {
                         LabeledContent("上次同步", value: report.date.formatted(date: .abbreviated, time: .shortened))
                     }
                 }
+                if sync.syncsClipboard {
+                    NavigationLink("同步记录") { ClipboardLogView() }
+                }
             } header: {
                 Text("剪贴板")
             } footer: {
@@ -292,6 +296,43 @@ struct SyncView: View {
         case .failed(let message):
             Text(message).foregroundStyle(.red)
         }
+    }
+}
+
+struct ClipboardLogView: View {
+    @Environment(SyncService.self) private var sync
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var entries: [ClipboardLog.Entry] = []
+
+    var body: some View {
+        List {
+            Section {
+                if entries.isEmpty {
+                    Text("没有记录").foregroundStyle(.secondary)
+                }
+                ForEach(Array(entries.enumerated()), id: \.offset) { _, entry in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(entry.text).foregroundStyle(entry.isFailure ? .red : .primary)
+                        Text(Self.time(entry)).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            } footer: {
+                Text("只记录时间、方向和结果，不包含剪贴板内容。关闭“同步剪贴板”后删除。")
+            }
+        }
+        .navigationTitle("同步记录")
+        .toolbar {
+            ShareLink(item: entries.map { Self.time($0) + "  " + $0.text }.joined(separator: "\n"))
+                .disabled(entries.isEmpty)
+        }
+        .onAppear { entries = sync.clipboardLog() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { entries = sync.clipboardLog() }
+        }
+    }
+
+    private static func time(_ entry: ClipboardLog.Entry) -> String {
+        entry.date.formatted(.verbatim("\(month: .twoDigits)-\(day: .twoDigits) \(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits):\(second: .twoDigits)", timeZone: .current, calendar: .current))
     }
 }
 

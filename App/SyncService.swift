@@ -73,6 +73,8 @@ final class SyncService {
         try PasswordStore.save(password)
     }
 
+    func clipboardLog() -> [ClipboardLog.Entry] { ClipboardLog(url: storage.clipboardLog).load() }
+
     func refreshClipboardReport() {
         clipboardReport = ClipboardReport.load(from: storage)
     }
@@ -84,7 +86,10 @@ final class SyncService {
             return
         }
         do {
-            guard syncsClipboard, isConfigured else { return removeClipboardAccess(group) }
+            guard syncsClipboard, isConfigured else {
+                ClipboardLog(url: storage.clipboardLog).remove()
+                return removeClipboardAccess(group)
+            }
             let access = try ClipboardAccess(
                 root: configuration.rootURL(), username: configuration.username,
                 password: password, remotePath: configuration.remotePath()

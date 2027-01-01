@@ -247,9 +247,13 @@ final class KeyboardViewController: UIInputViewController {
         let task = Task.detached(priority: .utility) {
             await previous?.value
             guard !Task.isCancelled, let access = ClipboardAccess.load(group: group) else { return }
-            await access.sync(clipboard: SystemClipboard(), stateURL: storage.clipboardState).watch { error in
+            let log = ClipboardLog(url: storage.clipboardLog)
+            log.trim()
+            log.add("键盘弹出，开始同步")
+            await access.sync(clipboard: SystemClipboard(), stateURL: storage.clipboardState, log: { log.add($0) }).watch { error in
                 ClipboardReport(date: .now, failure: error?.localizedDescription).save(to: storage)
             }
+            log.add("键盘收起，停止同步")
         }
         clipboardTask = task
         Self.lastClipboardTask = task

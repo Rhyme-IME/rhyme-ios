@@ -21,6 +21,20 @@ public struct ClipboardSync: Sendable {
         case downloaded
     }
 
+    /// 供同步记录使用，不携带内容。
+    public enum Event: Equatable, Sendable {
+        case uploaded
+        case downloaded
+        /// 取回后写入剪贴板，但 `changeCount` 没有变化。
+        case writeFailed
+        /// 本机刚复制了不能上传的内容，没有用服务器上的覆盖它。
+        case keptLocal
+        /// 本机新复制的内容不能上传。
+        case unsupported
+        case failed(String)
+        case recovered
+    }
+
     struct State: Codable {
         /// 已经处理过的本机剪贴板。
         var changeCount: Int
@@ -38,13 +52,15 @@ public struct ClipboardSync: Sendable {
     private let remotePath: [String]
     private let clipboard: any Clipboard
     private let stateURL: URL
+    private let log: @Sendable (Event) -> Void
 
     /// - Parameter stateURL: 状态文件位置。更换服务器或关闭同步时应删除。
-    public init(client: WebDAVClient, remotePath: [String], clipboard: any Clipboard, stateURL: URL) {
+    public init(client: WebDAVClient, remotePath: [String], clipboard: any Clipboard, stateURL: URL, log: @escaping @Sendable (Event) -> Void = { _ in }) {
         self.client = client
         self.remotePath = remotePath
         self.clipboard = clipboard
         self.stateURL = stateURL
+        self.log = log
     }
 
     /// 把当前剪贴板记为已处理，开启同步之前复制的内容不会上传。
@@ -80,13 +96,21 @@ public struct ClipboardSync: Sendable {
     /// - Parameter report: 每次尝试后收到结果，成功时为 nil。
     public func watch(retry: Duration = .seconds(5), report: (Error?) -> Void) async {
         var copied: Copied?
+        // 断网时会不断重试，相同的错误只记一次。
+        var failure: String?
         while !Task.isCancelled {
             var pause: Duration?
             do {
                 pause = try await step(wait: Self.wait, copied: &copied).isLive ? nil : retry
+                // 收起键盘会取消请求，这时返回的“没有变化”不代表连接成功。
+                if Task.isCancelled { return }
+                if failure != nil { log(.recovered) }
+                failure = nil
                 report(nil)
             } catch {
                 if Task.isCancelled { return }
+                if failure != error.localizedDescription { log(.failed(error.localizedDescription)) }
+                failure = error.localizedDescription
                 report(error)
                 // 密码错误时重试没有意义，还会在服务端留下大量登录失败的记录。
                 pause = error as? WebDAVError == .unauthorized ? retry * 6 : retry
@@ -112,7 +136,10 @@ public struct ClipboardSync: Sendable {
         var state = load() ?? State(changeCount: count)
         var hasLocalChange = count != state.changeCount
         if hasLocalChange {
-            if copied?.changeCount != count { copied = Copied(changeCount: count, text: clipboard.read()) }
+            if copied?.changeCount != count {
+                copied = Copied(changeCount: count, text: clipboard.read())
+                if copied?.text.flatMap(Self.encode) == nil { log(.unsupported) }
+            }
             if let text = copied?.text, let data = Self.encode(text) {
                 // 重启后计数从头开始，内容没变就不是新复制的。
                 if count < state.changeCount, Self.digest(data) == state.digest {
@@ -121,6 +148,7 @@ public struct ClipboardSync: Sendable {
                     try await upload(data)
                     try save(State(changeCount: count, digest: Self.digest(data)))
                     copied = nil
+                    log(.uploaded)
                     return (.uploaded, true)
                 }
             }
@@ -145,6 +173,9 @@ public struct ClipboardSync: Sendable {
                 clipboard.write(text)
                 state.changeCount = clipboard.changeCount
                 outcome = .downloaded
+                log(state.changeCount == count ? .writeFailed : .downloaded)
+            } else {
+                log(.keptLocal)
             }
         }
         try save(state)

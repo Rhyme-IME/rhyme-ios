@@ -56,8 +56,10 @@ public struct ClipboardAccess: Codable, Equatable, Sendable {
         ]
     }
 
-    public func sync(clipboard: any Clipboard, stateURL: URL) -> ClipboardSync {
+    public func sync(
+        clipboard: any Clipboard, stateURL: URL, log: @escaping @Sendable (ClipboardSync.Event) -> Void = { _ in }
+    ) -> ClipboardSync {
         let client = WebDAVClient(root: root, username: username, password: password, session: Self.session, timeout: 10)
-        return ClipboardSync(client: client, remotePath: remotePath, clipboard: clipboard, stateURL: stateURL)
+        return ClipboardSync(client: client, remotePath: remotePath, clipboard: clipboard, stateURL: stateURL, log: log)
     }
 }

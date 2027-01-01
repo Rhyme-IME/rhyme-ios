@@ -44,14 +44,22 @@ private final class FakeClipboard: Clipboard, @unchecked Sendable {
     }
 }
 
+private final class Events: @unchecked Sendable {
+    private let lock = NSLock()
+    private var items: [ClipboardSync.Event] = []
+    func add(_ event: ClipboardSync.Event) { lock.withLock { items.append(event) } }
+    func take() -> [ClipboardSync.Event] { lock.withLock { defer { items = [] }; return items } }
+}
+
 private struct Device {
+    let events = Events()
     let clipboard = FakeClipboard()
     let sync: ClipboardSync
     let state = FileManager.default.temporaryDirectory.appending(component: UUID().uuidString)
 
     init(remote: [String], root: URL = serverURL!) throws {
         sync = ClipboardAccess(root: root, username: "test", password: testPassword, remotePath: remote)
-            .sync(clipboard: clipboard, stateURL: state)
+            .sync(clipboard: clipboard, stateURL: state, log: { [events] in events.add($0) })
         try sync.begin()
     }
 }
@@ -135,6 +143,47 @@ struct ClipboardSyncTests {
         phone.clipboard.restart()
         #expect(try await phone.sync.run() == .downloaded)
         #expect(phone.clipboard.text == "新")
+    }
+
+    @Test func 记录每一步的结果() async throws {
+        let phone = try Device(remote: remote), pc = try Device(remote: remote)
+        pc.clipboard.copy("一")
+        try await pc.sync.run()
+        #expect(pc.events.take() == [.uploaded])
+        try await phone.sync.run()
+        try await phone.sync.run()
+        #expect(phone.events.take() == [.downloaded])
+        // Apache 和 WsgiDAV 的 ETag 只精确到秒，同一秒内长度也相同的更新无法分辨，所以换一个长度。
+        pc.clipboard.copy("第二条")
+        try await pc.sync.run()
+        phone.clipboard.copy(nil)
+        try await phone.sync.run()
+        #expect(phone.events.take() == [.unsupported, .keptLocal])
+        // 收起键盘时正在进行的请求会被取消，不能记成已恢复。时机不固定，所以多试几次。
+        for delay in stride(from: 20, through: 120, by: 5) {
+            let offline = try Device(remote: remote, root: URL(string: "http://127.0.0.1:1/")!)
+            let task = Task { await offline.sync.watch(retry: .milliseconds(20)) { _ in } }
+            try await Task.sleep(for: .milliseconds(delay))
+            task.cancel()
+            await task.value
+            let events = offline.events.take()
+            #expect(events.count <= 1 && !events.contains(.recovered), "\(events)")
+        }
+    }
+
+    @Test func 记录文件按时间倒序读取并限制大小() throws {
+        let url = FileManager.default.temporaryDirectory.appending(component: UUID().uuidString)
+        let log = ClipboardLog(url: url)
+        #expect(log.load().isEmpty)
+        for index in 0..<2000 { log.add("第 \(index) 条") }
+        log.trim()
+        let entries = log.load()
+        #expect(entries.first?.text == "第 1999 条")
+        #expect(entries.count > 200 && entries.count < 1000)
+        log.add(.uploaded)
+        #expect(log.load().count == entries.count + 1)
+        log.remove()
+        #expect(log.load().isEmpty)
     }
 
     @Test func 直接上传不读取本机剪贴板() async throws {
