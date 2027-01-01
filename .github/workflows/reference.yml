@@ -6,7 +6,7 @@ on:
       layout:
         description: 采集哪种布局
         type: choice
-        options: [all, full, nine, touch, layers, animation, return]
+        options: [all, full, nine, touch, layers, animation, return, return-nine]
         default: all
 
 permissions:
@@ -65,9 +65,9 @@ jobs:
             capture touch light -only-testing:$tests/testTouchAreas
             exit $status
           fi
-          if [ "$LAYOUT" = return ]; then
+          if [ "$LAYOUT" = return ] || [ "$LAYOUT" = return-nine ]; then
             # 9 键会删除全键盘，必须放在后面。
-            capture return light -only-testing:$tests/testPageReturn
+            [ "$LAYOUT" = return-nine ] || capture return light -only-testing:$tests/testPageReturn
             capture return-nine light -only-testing:$tests/testPageReturnNine
             exit $status
           fi

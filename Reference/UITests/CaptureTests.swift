@@ -330,12 +330,16 @@ final class CaptureTests: XCTestCase {
         XCTAssertTrue(nine.waitForExistence(timeout: 5), "键盘列表中没有九宫格")
         let full = settings.cells.matching(NSPredicate(format: "identifier CONTAINS %@", "sw=Pinyin-Simplified")).firstMatch
         if full.exists {
+            let row = full.frame
             full.swipeLeft()
             settle()
-            try record(settings, "settings-swiped")
             let delete = settings.buttons.matching(NSPredicate(format: "label IN %@", ["删除", "Delete"])).firstMatch
-            XCTAssertTrue(delete.waitForExistence(timeout: 5), "没有出现删除按钮")
-            delete.tap()
+            if delete.waitForExistence(timeout: 2) {
+                delete.tap()
+            } else {
+                // 删除按钮有时已经显示，却不在无障碍树里，只能按位置点。这之前不能截取界面树，否则侧滑可能收回。
+                settings.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: row.maxX - 35, dy: row.midY)).tap()
+            }
             settle()
         }
         try record(settings, "settings-after")
