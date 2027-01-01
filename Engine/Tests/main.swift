@@ -405,6 +405,8 @@ func testSettings() {
 
 /// 模拟一个输入框，手指在空格上滑动时光标应连续移动，并能换行。
 func testTrackpad() {
+    check("停顿后长按空格与原生同时进入", TrackpadGesture.holdDelay(idle: 1) == 0.375)
+    check("打字途中长按空格要按得更久", TrackpadGesture.holdDelay(idle: 0.1) == 0.5)
     func drag(_ text: String, from cursor: Int, by delta: CGVector) -> Int {
         let units = Array(text.utf16)
         var cursor = cursor

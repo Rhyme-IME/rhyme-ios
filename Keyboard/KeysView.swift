@@ -34,6 +34,7 @@ final class KeysView: UIView {
     private var views: [KeyView] = []
     private var tracking: [UITouch: Tracking] = [:]
     private var timer: Timer?
+    private var lastTouchEnded: TimeInterval = 0
     private var cursor: UITouch? {
         didSet {
             guard (cursor == nil) != (oldValue == nil) else { return }
@@ -121,6 +122,7 @@ final class KeysView: UIView {
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         for touch in touches {
+            lastTouchEnded = touch.timestamp
             let movedCursor = cursor == touch
             guard let state = release(touch), !state.fired, !movedCursor else { continue }
             // 功能键滑出后抬起视为取消。
@@ -149,7 +151,7 @@ final class KeysView: UIView {
         case .backspace:
             schedule(after: Timing.repeatDelay) { [weak self] in self?.startRepeating(action) }
         case .space:
-            schedule(after: TrackpadGesture.holdDelay) { [weak self] in
+            schedule(after: TrackpadGesture.holdDelay(idle: touch.timestamp - lastTouchEnded)) { [weak self] in
                 guard let self, canMoveCursor, let start = tracking[touch]?.start else { return }
                 let point = touch.location(in: self)
                 guard hypot(point.x - start.x, point.y - start.y) <= TrackpadGesture.holdSlop else { return }
