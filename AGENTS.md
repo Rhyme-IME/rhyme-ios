@@ -33,6 +33,7 @@ IPA 由 `.github/workflows/build.yml` 构建。推送会取消同一分支上正
 - App Group 组名在运行时由 `Storage` 读取，侧载工具会改写它，不要直接使用声明值。
 - 万象的个性化选项集中在 `Shared/WanxiangOptions.swift`，由 `RimeEngine.open` 应用：运行时开关用 `set_option`，写在方案里的配置在载入方案前改内存副本，都不需要重新部署。新增选项前先用真实引擎确认它在手机键盘上有效果，并在 `Engine/Tests` 的 `testOptions` 中验证。
 - 与电脑共用的万象设置由 `WanxiangOptions.syncValues` 和 `apply` 转换，名称和取值与 rime-webdav 的 `internal/settings/config.go` 一致；合并规则在 `SettingsSync`，与 `internal/settings/settings.go` 一致。修改时两边都要检查。新增选项时，只有电脑上也有同样效果的才加入。
+- 万象设置同步的开关是 `SyncService.syncsSettings`，默认关闭，关闭时不联网读写设置，也不显示同步标记。
 - 设置逐项带修改时间。时间为 0 是从未修改过的初始值，不能上传，也不显示同步标记。
 - 模糊音需要单独的拼音索引，由 `RimeEngine.buildPrism` 在设备上生成到用户目录。`user_dict` 仍是 `wanxiang`，不影响词库互通。
 - `scripts/user_predict.patch` 修改了万象的 `user_predict.lua`：让联想和上下文调频同时生效，并在繁体下按转换前的词学习。升级万象时要重新核对。

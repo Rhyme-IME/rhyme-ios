@@ -221,7 +221,19 @@ struct SyncView: View {
                 .disabled(!sync.isConfigured)
                 status
             } footer: {
-                Text("打开 App 时会自动同步词库和万象设置。PC 端需要先执行一次“用户资料同步”，词库才会出现在同步目录中。")
+                Text("打开 App 时会自动同步。PC 端需要先执行一次“用户资料同步”，词库才会出现在同步目录中。")
+            }
+
+            Section {
+                Toggle("同步万象设置", isOn: $sync.syncsSettings)
+                    .disabled(!sync.isConfigured)
+                if let message = sync.settingsError {
+                    Text(message).foregroundStyle(.red)
+                }
+            } header: {
+                Text("万象设置")
+            } footer: {
+                Text("与电脑共用模糊音、上下文调频等设置，以最后修改的为准。首次打开时，本机的对应选项会改为电脑上的设置。电脑的 RimeSync 中也需要打开同名开关。")
             }
 
             Section {

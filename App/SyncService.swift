@@ -40,6 +40,14 @@ final class SyncService {
 
     var isConfigured: Bool { !configuration.server.isEmpty }
 
+    /// 是否与电脑同步万象设置。关闭时保留同步状态，重新打开后仍能判断其间改过哪些选项。
+    var syncsSettings: Bool {
+        didSet {
+            UserDefaults.standard.set(syncsSettings, forKey: Self.settingsKey)
+            settingsError = nil
+            if syncsSettings { Task { await syncSettings() } }
+        }
+    }
     /// 上次同步后的万象设置，用来标记已同步的选项。
     private(set) var syncedSettings: SettingsSync.Items
     private(set) var settingsError: String?
@@ -49,6 +57,7 @@ final class SyncService {
 
     private static let deviceNameKey = "device-name"
     private static let clipboardKey = "clipboard-sync"
+    private static let settingsKey = "settings-sync"
     @ObservationIgnored private let storage: Storage
     /// 上次使用的连接。目标变化后，原有的同步状态不再有效。
     @ObservationIgnored private var saved: SyncConfiguration
@@ -64,6 +73,7 @@ final class SyncService {
         syncedSettings = SettingsSync.load(from: storage.settingsState)
         deviceName = UserDefaults.standard.string(forKey: Self.deviceNameKey) ?? ""
         syncsClipboard = UserDefaults.standard.bool(forKey: Self.clipboardKey)
+        syncsSettings = UserDefaults.standard.bool(forKey: Self.settingsKey)
         // 删除 App 后钥匙串仍会保留，重装时要清掉上次留给键盘的账号。
         updateClipboardAccess()
     }
@@ -151,7 +161,7 @@ final class SyncService {
 
     /// 与电脑同步万象设置，不涉及词库，失败时不影响词库同步。
     func syncSettings() async {
-        guard isConfigured, !isSyncingSettings else { return }
+        guard syncsSettings, isConfigured, !isSyncingSettings else { return }
         isSyncingSettings = true
         defer { isSyncingSettings = false }
         do {

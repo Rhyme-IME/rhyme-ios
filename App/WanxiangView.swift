@@ -86,7 +86,9 @@ struct WanxiangView: View {
             } footer: {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("更改在下次弹出键盘时生效。")
-                    if sync.isConfigured {
+                    if !sync.isConfigured || !sync.syncsSettings {
+                        Text("这些设置只保存在本机。需要与电脑共用时，在“WebDAV 同步”中打开“同步万象设置”。")
+                    } else {
                         Text("带有 \(Image(systemName: SyncLabel.symbol)) 标记的选项已与电脑同步，在任意一台设备上修改后，其他设备同步时更新。没有标记的选项只保存在本机，或尚未同步。")
                     }
                     if let message = sync.settingsError {
@@ -154,7 +156,7 @@ extension SyncService {
 
     /// 修改后到下次同步之前，取值与上次同步的结果不同，不显示标记。
     func isSynced(_ key: String, value: String) -> Bool {
-        guard isConfigured, let item = syncedSettings[key] else { return false }
+        guard syncsSettings, isConfigured, let item = syncedSettings[key] else { return false }
         return item.time > 0 && item.value == value
     }
 }
