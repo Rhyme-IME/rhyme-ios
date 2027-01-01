@@ -30,6 +30,12 @@ private struct PinnedInput: UIViewRepresentable {
         dump.accessibilityIdentifier = "dump"
         dump.frame = CGRect(x: 270, y: 300, width: 100, height: 60)
         view.addSubview(dump)
+        let keys = UIButton(type: .system)
+        keys.setTitle("属性", for: .normal)
+        keys.addAction(UIAction { [weak keys] _ in keys?.accessibilityValue = KeyDump.keyboard() }, for: .touchUpInside)
+        keys.accessibilityIdentifier = "keys"
+        keys.frame = CGRect(x: 30, y: 300, width: 100, height: 60)
+        view.addSubview(keys)
         return view
     }
 
@@ -109,5 +115,55 @@ private enum LayerDump {
         for case let filter as NSObject in layer.filters ?? [] { parts.append(describe(filter)) }
         lines.append(String(repeating: " ", count: depth) + parts.joined(separator: " | "))
         layer.sublayers?.forEach { walk($0, depth + 1, &lines) }
+    }
+}
+
+/// 导出系统键盘每一页的按键，以及点按后是否返回字母页。
+///
+/// 依据是 UIKit 中的 `-[UIKeyboardLayoutStar upActionFlagsForKey:]`：按键带有 more-after 属性时，抬起后换回另一页。
+private enum KeyDump {
+    static func keyboard() -> String {
+        let active = NSSelectorFromString("activeInstance")
+        guard let type = NSClassFromString("UIKeyboardImpl") as? NSObject.Type, type.responds(to: active),
+              let instance = type.perform(active)?.takeUnretainedValue() as? NSObject,
+              let keyboard = object(object(instance, "_layout"), "keyboard") else { return "没有读到键盘" }
+        var lines = ["键盘 \(text(keyboard, "name"))", "属性名 \(moreAfter) \(conditionalMoreAfter)"]
+        walk(keyboard, "", &lines)
+        return lines.joined(separator: "\n")
+    }
+
+    private static let moreAfter = attribute("UIKBAttributeNameMoreAfter", "more-after")
+    private static let conditionalMoreAfter = attribute("UIKBAttributeNameConditionalMoreAfter", "conditional-more-after")
+
+    private static func attribute(_ symbol: String, _ fallback: String) -> String {
+        guard let address = dlsym(UnsafeMutableRawPointer(bitPattern: -2), symbol) else { return fallback }
+        return address.load(as: NSString.self) as String
+    }
+
+    private static func object(_ target: NSObject?, _ name: String) -> NSObject? {
+        let selector = NSSelectorFromString(name)
+        guard let target, target.responds(to: selector) else { return nil }
+        return target.perform(selector)?.takeUnretainedValue() as? NSObject
+    }
+
+    private static func text(_ target: NSObject, _ name: String) -> String { object(target, name) as? String ?? "" }
+
+    private static func flag(_ key: NSObject, _ property: String) -> Bool {
+        let selector = NSSelectorFromString("boolForProperty:")
+        guard key.responds(to: selector) else { return false }
+        typealias Function = @convention(c) (NSObject, Selector, NSString) -> Bool
+        return unsafeBitCast(key.method(for: selector), to: Function.self)(key, selector, property as NSString)
+    }
+
+    private static func walk(_ node: NSObject, _ path: String, _ lines: inout [String]) {
+        guard lines.count < 3000 else { return }
+        let children = object(node, "subtrees") as? [NSObject] ?? []
+        if children.isEmpty {
+            let value = text(node, "representedString")
+            guard !value.isEmpty else { return }
+            let flags = (flag(node, moreAfter) ? "返回 " : "") + (flag(node, conditionalMoreAfter) ? "条件返回" : "")
+            lines.append("\(path)\t\(text(node, "name"))\t\(value.debugDescription)\t\(flags)")
+        }
+        for child in children { walk(child, path.isEmpty ? text(child, "name") : path, &lines) }
     }
 }

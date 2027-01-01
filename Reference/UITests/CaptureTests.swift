@@ -152,6 +152,77 @@ final class CaptureTests: XCTestCase {
         print(lines.map { "TOUCH\t" + $0 }.joined(separator: "\n"))
     }
 
+    /// 在数字页和符号页逐个点按，记录点按后是否自动返回拼音页，并导出布局中的对应属性。
+    func testPageReturn() throws {
+        let app = launch("sw=Pinyin-Simplified")
+        try checkPageReturn(app, "full", letter: "q", pages: [
+            ("数字页", [["more"]]),
+            ("符号页", [["more"], ["shift", "symbols", "#+="]]),
+        ])
+    }
+
+    func testPageReturnNine() throws {
+        let app = try launchNine()
+        try checkPageReturn(app, "nine", letter: "A B C ", pages: [
+            ("数字页", [["Number-Plane"]]),
+            ("符号页", [["More"]]),
+            ("数字页的更多", [["Number-Plane"], ["更多"]]),
+        ])
+    }
+
+    private func checkPageReturn(_ app: XCUIApplication, _ name: String, letter: String, pages: [(String, [[String]])]) throws {
+        let keyboard = app.keyboards.firstMatch
+        let input = app.textViews["input"], reset = app.buttons["reset"]
+        var lines: [String] = []
+        /// 从拼音页重新打开要测的一页。有些页没有返回键可点，所以直接重启。
+        func open(_ steps: [[String]]) {
+            if !keyboard.keys[letter].exists {
+                app.terminate()
+                app.launch()
+                _ = keyboard.waitForExistence(timeout: 20)
+                settle()
+            }
+            reset.tap()
+            for step in steps { tap(app, step) }
+        }
+        func check(_ page: String, _ steps: [[String]], _ keys: [String]) {
+            open(steps)
+            for key in keys { tap(app, [key]) }
+            let result = keyboard.keys[letter].exists ? "返回" : "不返回"
+            let line = "\(page)\t\(keys.joined(separator: " → "))\t\(result)\t\((input.value as? String ?? "").debugDescription)"
+            lines.append(line)
+            print("PAGE\t" + line)
+        }
+
+        for (page, steps) in pages {
+            open(steps)
+            try record(app, "return-\(name)-\(page)")
+            app.buttons["keys"].tap()
+            settle()
+            attach(app.buttons["keys"].value as? String ?? "", "return-\(name)-\(page)-attributes")
+            let skipped = ["", "拼音", "更多", "More", "Number-Plane", "ASCIICapable", "换行", "空格", "选定", "删除", "字母", "数字"]
+            let labels = keyboard.keys.allElementsBoundByIndex.filter(\.isHittable).map(\.label)
+            let symbols = labels.filter { !skipped.contains($0) && !$0.hasPrefix("Padding") }
+            XCTAssertFalse(symbols.isEmpty, "\(page)没有读到按键")
+            for symbol in symbols { check(page, steps, [symbol]) }
+            // 空格和换行只有在这一页输入过内容后才可能返回。
+            let first = symbols.first ?? "1"
+            for end in ["space", "换行"] {
+                check(page, steps, [end])
+                check(page, steps, [first, end])
+                check(page, steps, [first, "delete", end])
+            }
+        }
+        attach(lines.joined(separator: "\n"), "return-\(name)")
+    }
+
+    private func attach(_ text: String, _ name: String) {
+        let attachment = XCTAttachment(string: text)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
     func testExpandedCandidates() throws {
         let app = launch("sw=Pinyin-Simplified")
         for key in ["n", "i"] { tap(app, [key]) }
