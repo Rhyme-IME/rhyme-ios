@@ -23,7 +23,8 @@ final class KeyboardViewController: UIInputViewController {
     private var trackpad: TrackpadGesture?
     /// 本进程里还没释放的控制器，用来判断前后台通知属于哪一个。
     private static let controllers = NSHashTable<KeyboardViewController>.weakObjects()
-    private lazy var haptics = UIImpactFeedbackGenerator(style: .light, view: view)
+    /// 关闭震动时为空。每次弹出键盘时按设置重新创建。
+    private var haptics: KeyHaptics?
 
     // MARK: 生命周期
 
@@ -78,9 +79,8 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func playHaptic() {
-        guard settings.haptics, hasFullAccess else { return }
-        haptics.impactOccurred()
-        haptics.prepare()
+        guard hasFullAccess else { return }
+        haptics?.play()
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -227,7 +227,8 @@ final class KeyboardViewController: UIInputViewController {
         }
         session.onFailure = { [weak self] in self?.message.text = $0.localizedDescription }
         self.session = session
-        if settings.haptics { haptics.prepare() }
+        haptics = settings.haptics ? KeyHaptics(level: settings.hapticLevel, view: view) : nil
+        haptics?.prepare()
         session.start(settings)
         relayout()
         if hasFullAccess { syncClipboard(storage) }

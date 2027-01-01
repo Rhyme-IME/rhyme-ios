@@ -35,6 +35,8 @@ struct SettingsView: View {
     @Environment(\.openURL) private var openURL
     @State private var settings: KeyboardSettings
     @State private var trial = ""
+    /// 试震时要持有到震动结束。
+    @State private var haptics: KeyHaptics?
 
     init(storage: Storage) {
         self.storage = storage
@@ -73,10 +75,22 @@ struct SettingsView: View {
 
             Section {
                 Toggle("按键震动", isOn: $settings.haptics)
+                if settings.haptics {
+                    LabeledContent("震动强度") {
+                        Slider(value: hapticLevel, in: Double(KeyboardSettings.hapticLevels.lowerBound)...Double(KeyboardSettings.hapticLevels.upperBound), step: 1) {
+                            Text("震动强度")
+                        } minimumValueLabel: {
+                            Text("弱")
+                        } maximumValueLabel: {
+                            Text("强")
+                        }
+                        .accessibilityValue("第 \(settings.hapticLevel) 档")
+                    }
+                }
             } header: {
                 Text("反馈")
             } footer: {
-                Text("需要打开“允许完全访问”。更改在下次弹出键盘时生效。")
+                Text("需要打开“允许完全访问”。更改在下次弹出键盘时生效。震动强度共 5 档，调节时会按所选强度震动一次。")
             }
 
             Section {
@@ -106,6 +120,20 @@ struct SettingsView: View {
         }
         .navigationTitle("Rime")
         .onChange(of: settings) { _, new in try? new.save(to: storage) }
+    }
+
+    private var hapticLevel: Binding<Double> {
+        Binding {
+            Double(settings.hapticLevel)
+        } set: { value in
+            let level = Int(value.rounded())
+            // 拖动时会反复收到同一档的数值，只在换档时震动。
+            guard level != settings.hapticLevel else { return }
+            settings.hapticLevel = level
+            let haptics = KeyHaptics(level: level)
+            haptics.play()
+            self.haptics = haptics
+        }
     }
 }
 

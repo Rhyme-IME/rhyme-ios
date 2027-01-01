@@ -393,6 +393,7 @@ func testContext() throws {
 func testSettings() {
     let old = KeyboardSettings.decode(Data(#"{"layout":"nine","haptics":false}"#.utf8))
     check("读取旧版设置", old.layout == .nine && !old.haptics && old.wanxiang == WanxiangOptions(), "\(old)")
+    check("旧版设置沿用原来的震动强度", old.hapticLevel == 3 && KeyboardSettings.hapticLevels.contains(old.hapticLevel))
     check("自动收起默认关闭", !KeyboardSettings().dismissOnAppSwitch && !old.dismissOnAppSwitch)
     var enabled = old
     enabled.dismissOnAppSwitch = true

@@ -20,6 +20,9 @@ struct KeyboardSettings: Codable, Equatable {
     var layout = Layout.full
     /// 系统的“键盘反馈”开关不对扩展开放，所以单独设置。
     var haptics = true
+    /// 震动强度，默认的第 3 档与加入这项设置之前相同。
+    var hapticLevel = 3
+    static let hapticLevels = 1...5
     var dismissOnAppSwitch = false
 
     var wanxiang = WanxiangOptions()
