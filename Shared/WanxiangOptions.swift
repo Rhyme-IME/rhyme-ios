@@ -64,6 +64,9 @@ struct WanxiangOptions: Codable, Equatable {
     var usesPersonalDictionary = true
     var predictsNextWord = true
     var ranksByPersonalContext = true
+    /// 联想和个人上下文调频参考的上文最多几个汉字。
+    var maxContextLength = 8
+    static let contextLengths = 1...30
     /// 没有下载语法模型时不起作用。
     var ranksByModel = true
     var swapsOnRetype = false
@@ -74,6 +77,10 @@ struct WanxiangOptions: Codable, Equatable {
     var completes = true
     /// 仅 9 键有效。
     var abbreviations = true
+
+    // 中英文混合的词，例如“T恤”，仅 26 键有效
+    var mixedWords = true
+    var completesMixedWords = true
 
     // 英文，仅 26 键有效
     var englishWords = true
@@ -109,6 +116,7 @@ extension WanxiangOptions {
             ("translator/contextual_suggestions", ranksByModel),
             ("translator/enable_correction", corrects),
             ("translator/enable_completion", completes),
+            ("wanxiang_mixedcode/enable_completion", completesMixedWords),
             ("user_predict/enable_fallback_reorder", swapsOnRetype),
             // 由 scripts/user_predict.patch 添加，让联想和上下文调频同时生效。
             ("user_predict/reorder_with_post", ranksByPersonalContext),
@@ -116,7 +124,12 @@ extension WanxiangOptions {
     }
 
     var strings: [(path: String, value: String)] {
-        [("wanxiang_english/english_spacing", spacesEnglish ? "smart" : "off")]
+        [
+            ("wanxiang_english/english_spacing", spacesEnglish ? "smart" : "off"),
+            ("user_predict/max_context_length", String(maxContextLength)),
+            // 翻译器只处理带有指定标签的输入，换成不存在的标签就不再提供候选。
+            ("wanxiang_mixedcode/tag", mixedWords ? "abc" : "disabled"),
+        ]
             // 联想词默认不参与简繁转换。
             + ["s2t", "s2hk", "s2tw"].map { ("\($0)/tags/@1", "wanxiang_predict") }
     }
@@ -130,10 +143,13 @@ extension WanxiangOptions {
         static let tones = "tone_display"
         static let rareCharacters = "charset_filter"
         static let personalContext = "user_predict"
+        static let contextLength = "max_context_length"
         static let model = "contextual_suggestions"
         static let swapsOnRetype = "fallback_reorder"
         static let correction = "correction"
         static let completion = "completion"
+        static let mixedWords = "mixedcode"
+        static let mixedCompletion = "mixedcode_completion"
         static let english = "english"
         static let translation = "english_chinese"
         static let spacing = "english_spacing"
@@ -143,6 +159,7 @@ extension WanxiangOptions {
         SyncKey.emoji: \.emoji, SyncKey.tones: \.showsTones, SyncKey.rareCharacters: \.hidesRareCharacters,
         SyncKey.model: \.ranksByModel, SyncKey.swapsOnRetype: \.swapsOnRetype,
         SyncKey.correction: \.corrects, SyncKey.completion: \.completes,
+        SyncKey.mixedWords: \.mixedWords, SyncKey.mixedCompletion: \.completesMixedWords,
         SyncKey.english: \.englishWords, SyncKey.translation: \.translatesEnglish,
     ]
 
@@ -151,6 +168,7 @@ extension WanxiangOptions {
         for item in Fuzzy.allCases { values[item.syncKey] = String(fuzzy.contains(item)) }
         values[SyncKey.script] = script.rawValue
         values[SyncKey.spacing] = spacesEnglish ? "smart" : "off"
+        values[SyncKey.contextLength] = String(maxContextLength)
         // 电脑上的“弹出预测”与上下文调频互斥，手机可以同时打开，所以只同步调频。
         values[SyncKey.personalContext] = ranksByPersonalContext ? "reorder" : "off"
         return values
@@ -166,6 +184,9 @@ extension WanxiangOptions {
         case SyncKey.spacing:
             guard ["smart", "off"].contains(value) else { return false }
             spacesEnglish = value == "smart"
+        case SyncKey.contextLength:
+            guard let length = Int(value), Self.contextLengths.contains(length), String(length) == value else { return false }
+            maxContextLength = length
         case SyncKey.personalContext:
             guard ["reorder", "off"].contains(value) else { return false }
             ranksByPersonalContext = value == "reorder"

@@ -28,12 +28,20 @@ struct WanxiangView: View {
                 Group {
                     Toggle("上屏后联想下一个词", isOn: $settings.wanxiang.predictsNextWord)
                     Toggle(isOn: $settings.wanxiang.ranksByPersonalContext) { label("个人上下文调频", WanxiangOptions.SyncKey.personalContext) }
+                    Stepper(value: $settings.wanxiang.maxContextLength, in: WanxiangOptions.contextLengths) {
+                        LabeledContent {
+                            Text("\(settings.wanxiang.maxContextLength) 字").monospacedDigit()
+                        } label: {
+                            label("上文最大长度", WanxiangOptions.SyncKey.contextLength)
+                        }
+                    }
+                    .disabled(!settings.wanxiang.predictsNextWord && !settings.wanxiang.ranksByPersonalContext)
                 }
                 .disabled(!settings.wanxiang.usesPersonalDictionary)
             } header: {
                 Text("个人习惯")
             } footer: {
-                Text("个人上下文调频根据上一个词调整候选顺序。关闭个人词库后，不再使用也不再记录输入习惯，已有的词库不会删除。")
+                Text("个人上下文调频根据上文调整候选顺序。上文最大长度是联想和调频参考的汉字数，默认 8 字，上一个词超过这个长度时不参考。关闭个人词库后，不再使用也不再记录输入习惯，已有的词库不会删除。")
             }
 
             Section {
@@ -67,6 +75,16 @@ struct WanxiangView: View {
             }
 
             if isFull {
+                Section {
+                    Toggle(isOn: $settings.wanxiang.mixedWords) { label("混合编码词库", WanxiangOptions.SyncKey.mixedWords) }
+                    Toggle(isOn: $settings.wanxiang.completesMixedWords) { label("混合编码自动补全", WanxiangOptions.SyncKey.mixedCompletion) }
+                        .disabled(!settings.wanxiang.mixedWords)
+                } header: {
+                    Text("混合编码")
+                } footer: {
+                    Text("收录“T恤”“卡拉OK”“3D打印”等中英文、数字混合的词。自动补全在编码没有输完时就显示这些词。")
+                }
+
                 Section("英文") {
                     Toggle(isOn: $settings.wanxiang.englishWords) { label("英文单词候选", WanxiangOptions.SyncKey.english) }
                     Group {

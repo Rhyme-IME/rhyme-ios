@@ -357,6 +357,10 @@ func testOptions() throws {
     try compare("隐藏生僻字", "wanxiang", "yi", limit: 1000, { $0.hidesRareCharacters = true }) { !$0.contains("弬") && $0.contains("一") }
     try compare("按键纠错", "wanxiang", "jintuan", { $0.corrects = true }) { $0.contains("今天") }
     try compare("关闭长词补全", "wanxiang", "zhonghuarenm", { $0.completes = false }) { !$0.contains("中华人民共和国") }
+    try compare("关闭混合编码词库", "wanxiang", "txu", { $0.mixedWords = false }) { !$0.contains("T恤") }
+    try compare("关闭混合编码补全", "wanxiang", "kalao", { $0.completesMixedWords = false }) { !$0.contains("卡拉OK") }
+    try run("wanxiang") { $0.completesMixedWords = false }
+    check("关闭补全后仍能输入混合编码", type(engine, "kalaok").contains("卡拉OK"), "\(type(engine, "kalaok"))")
     try compare("关闭英文单词", "wanxiang", "hello", { $0.englishWords = false }) { !$0.contains("hello") }
     try compare("英文翻译", "wanxiang", "apple", { $0.translatesEnglish = true }) { $0.contains("苹果") }
     try compare("关闭简码", "wanxiang_t9", "96", { $0.abbreviations = false }) { !$0.contains("我们") }
@@ -378,12 +382,14 @@ func testOptions() throws {
         let new = switch key {
         case "script": "s2tw"
         case "english_spacing", "user_predict": "off"
+        case "max_context_length": "12"
         default: value == "true" ? "false" : "true"
         }
         check("同步 \(key)", synced.apply(new, for: key) && synced.syncValues[key] == new, synced.syncValues[key] ?? "无")
     }
     let unchanged = synced
-    check("拒绝手机不支持的取值", !synced.apply("post", for: "user_predict") && !synced.apply("before", for: "english_spacing") && !synced.apply("5", for: "page_size") && synced == unchanged)
+    check("拒绝手机不支持的取值", !synced.apply("post", for: "user_predict") && !synced.apply("before", for: "english_spacing") && !synced.apply("5", for: "page_size")
+        && ["0", "31", "08", "八"].allSatisfy { !synced.apply($0, for: "max_context_length") } && synced == unchanged)
     let prisms = try FileManager.default.contentsOfDirectory(atPath: work.appending(components: "options", "build").path)
     check("每种布局只保留一份模糊音索引", prisms.filter { $0.contains("_fuzzy_") }.count == 2, "\(prisms)")
 }
@@ -420,6 +426,13 @@ func testContext() throws {
             commit(we, us)
             check("\(schema) \(script.title) 关闭联想", !engine.isPredicting)
             check("\(schema) \(script.title) 只开调频", ranks() == [first, "逝世"], "\(ranks())")
+            // “我们”有两个字，超过上限就不作为上文。
+            options.maxContextLength = 1
+            try engine.open(schema: schema, options: options)
+            check("\(schema) \(script.title) 上文超过最大长度", ranks() == ["逝世", "逝世"], "\(ranks())")
+            options.maxContextLength = 2
+            try engine.open(schema: schema, options: options)
+            check("\(schema) \(script.title) 上文不超过最大长度", ranks() == [first, "逝世"], "\(ranks())")
             options.ranksByPersonalContext = false
             try engine.open(schema: schema, options: options)
             check("\(schema) \(script.title) 关闭调频", ranks() == ["逝世", "逝世"], "\(ranks())")
