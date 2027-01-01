@@ -393,6 +393,11 @@ func testContext() throws {
 func testSettings() {
     let old = KeyboardSettings.decode(Data(#"{"layout":"nine","haptics":false}"#.utf8))
     check("读取旧版设置", old.layout == .nine && !old.haptics && old.wanxiang == WanxiangOptions(), "\(old)")
+    check("自动收起默认关闭", !KeyboardSettings().dismissOnAppSwitch && !old.dismissOnAppSwitch)
+    var enabled = old
+    enabled.dismissOnAppSwitch = true
+    let saved = (try? JSONEncoder().encode(enabled)) ?? Data()
+    check("保存并恢复自动收起开关", KeyboardSettings.decode(saved) == enabled)
     let partial = KeyboardSettings.decode(Data(#"{"layout":"nine","wanxiang":{"emoji":true}}"#.utf8))
     check("补齐缺少的万象选项", partial.layout == .nine && partial.wanxiang.emoji && partial.wanxiang.completes, "\(partial)")
     check("设置文件损坏时用默认值", KeyboardSettings.decode(Data("x".utf8)) == KeyboardSettings())

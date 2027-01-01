@@ -11,6 +11,9 @@ struct RimeApp: App {
         let storage = Storage.current()
         #if GAP_LAB && targetEnvironment(simulator)
         if let mode = ProcessInfo.processInfo.environment["GAP_MODE"], storage.isShared {
+            var settings = KeyboardSettings.load(from: storage)
+            settings.dismissOnAppSwitch = mode.hasPrefix("on")
+            try? settings.save(to: storage)
             try? Data(mode.utf8).write(to: storage.root.appending(component: "gap-mode"), options: .atomic)
         }
         #endif
@@ -95,6 +98,14 @@ struct SettingsView: View {
                     LabeledContent("WebDAV 同步", value: sync.isConfigured ? "已设置" : "未设置")
                 }
                 NavigationLink("语言模型") { ModelView() }
+            }
+
+            Section {
+                Toggle("切换 App 时自动收起键盘", isOn: $settings.dismissOnAppSwitch)
+            } header: {
+                Text("实验功能")
+            } footer: {
+                Text("下次弹出键盘时生效。底边上滑或 App 失去活跃状态时会尝试收起键盘。取消切换或打开控制中心也可能触发，返回后可能需要重新点按输入框。此功能不保证消除顶部留白。")
             }
 
             Section {

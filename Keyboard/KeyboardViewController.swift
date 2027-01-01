@@ -29,13 +29,9 @@ final class KeyboardViewController: UIInputViewController {
     #if GAP_LAB && targetEnvironment(simulator)
     private lazy var gapMode = (try? String(contentsOf: Storage.current().root.appending(component: "gap-mode"), encoding: .utf8)) ?? "missing"
 
-    @objc private func gapTransition(_ notification: Notification) {
-        let event = notification.name == .NSExtensionHostWillResignActive ? "resign" : "background"
-        let own = (notification.object as? NSExtensionContext).map { $0 === extensionContext } ?? false
-        let attempt = own && gapMode == event && viewIfLoaded?.window != nil
-        let info = "mode=\(gapMode) event=\(event) own=\(own) visible=\(isVisible) dismiss=\(attempt)"
+    private func traceGap(_ event: String) {
+        let info = "mode=\(gapMode) enabled=\(settings.dismissOnAppSwitch) event=\(event) bottomPans=\(bottomPans.allObjects.count) requested=\(requestedDismissal)"
         Logger(subsystem: "dev.sor85.rime", category: "gap").notice("\(info, privacy: .public)")
-        if attempt { dismissKeyboard() }
     }
     #endif
 
@@ -61,9 +57,6 @@ final class KeyboardViewController: UIInputViewController {
         [pinyinBar, candidateBar, message, keysView].forEach(content.addSubview)
         #if GAP_LAB && targetEnvironment(simulator)
         content.accessibilityIdentifier = "rime.keyboard.content.\(gapMode)"
-        for name in [Notification.Name.NSExtensionHostWillResignActive, .NSExtensionHostDidEnterBackground] {
-            NotificationCenter.default.addObserver(self, selector: #selector(gapTransition(_:)), name: name, object: nil)
-        }
         // 粉色上半段越过扩展边界，下半段留在扩展内，作为截图对照。
         let strip = UIView(frame: CGRect(x: 70, y: -15, width: 48, height: 18))
         strip.backgroundColor = .magenta
@@ -113,10 +106,66 @@ final class KeyboardViewController: UIInputViewController {
         super.viewDidAppear(animated)
         // 系统在窗口上装有屏幕边缘手势，会推迟甚至吞掉靠边按键的触摸。
         view.window?.gestureRecognizers?.forEach { $0.delaysTouchesBegan = false }
+        observeAppSwitch()
+        #if GAP_LAB && targetEnvironment(simulator)
+        traceGap("appeared")
+        #endif
+    }
+
+    // 只观察窗口已有的底边手势，不在按键上新增会争抢触摸的识别器。
+    private let bottomPans = NSHashTable<UIScreenEdgePanGestureRecognizer>.weakObjects()
+    private var requestedDismissal = false
+
+    private func observeAppSwitch() {
+        stopObservingAppSwitch()
+        requestedDismissal = false
+        guard settings.dismissOnAppSwitch, let window = view.window else { return }
+        for case let pan as UIScreenEdgePanGestureRecognizer in window.gestureRecognizers ?? [] where pan.edges.contains(.bottom) {
+            bottomPans.add(pan)
+            pan.addTarget(self, action: #selector(bottomPanBegan(_:)))
+        }
+        // 底部系统区域不一定把手势交给扩展。仅处理当前宿主，避免收起另一个 App 的键盘。
+        guard let context = extensionContext else { return }
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(hostResigning(_:)), name: .NSExtensionHostWillResignActive, object: context)
+        center.addObserver(self, selector: #selector(hostActive(_:)), name: .NSExtensionHostDidBecomeActive, object: context)
+    }
+
+    @objc private func hostResigning(_ notification: Notification) {
+        #if GAP_LAB && targetEnvironment(simulator)
+        traceGap("resign")
+        #endif
+        requestDismissal()
+    }
+    @objc private func hostActive(_ notification: Notification) { requestedDismissal = false }
+
+    private func stopObservingAppSwitch() {
+        NotificationCenter.default.removeObserver(self, name: .NSExtensionHostWillResignActive, object: nil)
+        NotificationCenter.default.removeObserver(self, name: .NSExtensionHostDidBecomeActive, object: nil)
+        for pan in bottomPans.allObjects { pan.removeTarget(self, action: #selector(bottomPanBegan(_:))) }
+        bottomPans.removeAllObjects()
+    }
+
+    @objc private func bottomPanBegan(_ pan: UIScreenEdgePanGestureRecognizer) {
+        #if GAP_LAB && targetEnvironment(simulator)
+        traceGap("pan-\(pan.state.rawValue)")
+        #endif
+        guard pan.state == .began, pan.velocity(in: view).y < 0 else { return }
+        requestDismissal()
+    }
+
+    @objc private func requestDismissal() {
+        guard settings.dismissOnAppSwitch, isVisible, viewIfLoaded?.window != nil, !requestedDismissal else { return }
+        requestedDismissal = true
+        #if GAP_LAB && targetEnvironment(simulator)
+        traceGap("dismiss")
+        #endif
+        dismissKeyboard()
     }
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        stopObservingAppSwitch()
         isVisible = false
         log("disappear")
         stopSession()

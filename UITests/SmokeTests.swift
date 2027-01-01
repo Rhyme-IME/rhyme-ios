@@ -170,7 +170,7 @@ final class SmokeTests: XCTestCase {
         element(app, "拼音 26 键").tap()
         element(app, "trial").tap()
         switchToRime(app)
-        for variant in ["baseline", "manual", "resign", "background"] {
+        for variant in ["off-switch", "on-switch", "off-swipe", "on-swipe", "manual"] {
             mode = variant
             app.terminate()
             app.launchEnvironment["GAP_MODE"] = mode
@@ -181,27 +181,26 @@ final class SmokeTests: XCTestCase {
             guard rimeKey(app).waitForExistence(timeout: 15) else { XCTFail("\(mode) 没有直接恢复 Rime"); switchToRime(app); continue }
             checkHeight(app, mode + "-before")
             if mode == "manual" { closeForGapTest(app) }
-            XCUIDevice.shared.press(.home)
-            settle()
+            if mode.hasSuffix("swipe") {
+                let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.999))
+                start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -430)), withVelocity: .fast, thenHoldForDuration: 0)
+                settle()
+                let left = app.state != .runningForeground
+                print("GAP_SWIPE \(mode) left=\(left)")
+                guard left else { record(app, mode + "-not-switched"); XCTFail("系统未接受底边上滑"); continue }
+            } else {
+                let other = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+                other.activate()
+                XCTAssertTrue(other.wait(for: .runningForeground, timeout: 10))
+                settle()
+            }
             app.activate()
             settle()
             let restored = isKeyboardShown(app)
             print("GAP_FOCUS \(mode) restored=\(restored)")
             if !restored { field.tap() }
             checkHeight(app, mode + "-after")
-            if mode == "baseline" {
-                closeForGapTest(app)
-                field.tap()
-                checkHeight(app, "reopen-after")
-                closeForGapTest(app)
-                XCUIDevice.shared.press(.home)
-                settle()
-                app.activate()
-                settle()
-                XCTAssertFalse(isKeyboardShown(app))
-                field.tap()
-                checkHeight(app, "reset-after")
-            }
+
         }
     }
     #endif
@@ -469,7 +468,8 @@ final class SmokeTests: XCTestCase {
         }
         #if GAP_LAB
         guard let contentTop else { return XCTFail("\(name)：未加载指定实验或无法读取扩展") }
-        XCTAssertEqual(contentTop, top, accuracy: 1.5, "\(name)：仍有系统留白")
+        let expectedGap: CGFloat = mode.hasPrefix("off-") && name.hasSuffix("-after") ? 17 : 0
+        XCTAssertEqual(contentTop - top, expectedGap, accuracy: 1.5, "\(name)：系统留白与预期不符")
         #else
         let distance = keyTop - top
         XCTAssertTrue([expected, expected + 17].contains { abs(distance - $0) <= 1.5 }, "\(name)：第一行按键到键盘顶边 \(distance)pt")

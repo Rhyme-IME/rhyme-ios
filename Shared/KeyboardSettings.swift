@@ -20,6 +20,7 @@ struct KeyboardSettings: Codable, Equatable {
     var layout = Layout.full
     /// 系统的“键盘反馈”开关不对扩展开放，所以单独设置。
     var haptics = true
+    var dismissOnAppSwitch = false
 
     var wanxiang = WanxiangOptions()
 
