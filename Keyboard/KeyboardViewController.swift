@@ -37,6 +37,7 @@ final class KeyboardViewController: UIInputViewController {
         // 所以用一个贴满四边的容器承载内容，容器内部仍手动布局。
         content.translatesAutoresizingMaskIntoConstraints = false
         content.backgroundColor = .touchable
+        content.accessibilityIdentifier = "rime.keyboard.content"
         view.addSubview(content)
         NSLayoutConstraint.activate([
             content.topAnchor.constraint(equalTo: view.topAnchor),
@@ -49,15 +50,14 @@ final class KeyboardViewController: UIInputViewController {
 
         keysView.onAction = { [weak self] in self?.perform($0) }
         keysView.onCursor = { [weak self] in self?.moveCursor($0) }
-        keysView.onCursorModeChange = { [weak self] in
-            self?.candidateBar.isHidden = $0
-            self?.pinyinBar.isHidden = $0
+        keysView.onCursorModeChange = { [weak self] active in
+            self?.candidateBar.isHidden = active
+            self?.pinyinBar.isHidden = active
+            if active { self?.playHaptic() }
         }
         keysView.onPress = { [weak self] _ in
             UIDevice.current.playInputClick()
-            guard let self, settings.haptics, hasFullAccess else { return }
-            haptics.impactOccurred()
-            haptics.prepare()
+            self?.playHaptic()
         }
         candidateBar.onSelect = { [weak self] in
             self?.lastPunctuation = nil
@@ -76,6 +76,12 @@ final class KeyboardViewController: UIInputViewController {
         center.addObserver(self, selector: #selector(hostWillEnterForeground), name: .NSExtensionHostWillEnterForeground, object: nil)
     }
 
+    private func playHaptic() {
+        guard settings.haptics, hasFullAccess else { return }
+        haptics.impactOccurred()
+        haptics.prepare()
+    }
+
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         isVisible = true
@@ -88,10 +94,52 @@ final class KeyboardViewController: UIInputViewController {
         super.viewDidAppear(animated)
         // 系统在窗口上装有屏幕边缘手势，会推迟甚至吞掉靠边按键的触摸。
         view.window?.gestureRecognizers?.forEach { $0.delaysTouchesBegan = false }
+        observeAppSwitch()
+    }
+
+    // 只观察窗口已有的底边手势，不在按键上新增会争抢触摸的识别器。
+    private let bottomPans = NSHashTable<UIScreenEdgePanGestureRecognizer>.weakObjects()
+    private var requestedDismissal = false
+
+    private func observeAppSwitch() {
+        stopObservingAppSwitch()
+        requestedDismissal = false
+        guard settings.dismissOnAppSwitch, let window = view.window else { return }
+        for case let pan as UIScreenEdgePanGestureRecognizer in window.gestureRecognizers ?? [] where pan.edges.contains(.bottom) {
+            bottomPans.add(pan)
+            pan.addTarget(self, action: #selector(bottomPanBegan(_:)))
+        }
+        // 底部系统区域不一定把手势交给扩展。仅处理当前宿主，避免收起另一个 App 的键盘。
+        guard let context = extensionContext else { return }
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(hostResigning(_:)), name: .NSExtensionHostWillResignActive, object: context)
+        center.addObserver(self, selector: #selector(hostActive(_:)), name: .NSExtensionHostDidBecomeActive, object: context)
+    }
+
+    @objc private func hostResigning(_ notification: Notification) { requestDismissal() }
+    @objc private func hostActive(_ notification: Notification) { requestedDismissal = false }
+
+    private func stopObservingAppSwitch() {
+        NotificationCenter.default.removeObserver(self, name: .NSExtensionHostWillResignActive, object: nil)
+        NotificationCenter.default.removeObserver(self, name: .NSExtensionHostDidBecomeActive, object: nil)
+        for pan in bottomPans.allObjects { pan.removeTarget(self, action: #selector(bottomPanBegan(_:))) }
+        bottomPans.removeAllObjects()
+    }
+
+    @objc private func bottomPanBegan(_ pan: UIScreenEdgePanGestureRecognizer) {
+        guard pan.state == .began, pan.velocity(in: view).y < 0 else { return }
+        requestDismissal()
+    }
+
+    private func requestDismissal() {
+        guard settings.dismissOnAppSwitch, isVisible, viewIfLoaded?.window != nil, !requestedDismissal else { return }
+        requestedDismissal = true
+        dismissKeyboard()
     }
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        stopObservingAppSwitch()
         isVisible = false
         log("disappear")
         stopSession()

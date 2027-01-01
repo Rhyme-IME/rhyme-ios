@@ -5,8 +5,13 @@ import Foundation
 ///
 /// 步骤与 Hex 的 `trackpadStep` 相同，排版和速度规则见 `TrackpadCursor`。
 struct TrackpadGesture {
-    /// 按住多久进入光标模式。原生为 0.33–0.365 秒。
-    static let holdDelay: TimeInterval = 0.35
+    /// 按住多久进入光标模式。数值取自 UIKit 27.3 中原生键盘的长按空格手势：
+    /// `_configureLongPressRecognizer:` 设为 0.375 秒。上一个键刚抬起时它会再加 0.4 秒以防误触，
+    /// 这时先到的是 `responsivenessDelay` 的 0.5 秒。
+    /// - Parameter idle: 从上一个键抬起到按下空格的时间。
+    static func holdDelay(idle: TimeInterval) -> TimeInterval {
+        idle > 0.375 ? 0.375 : 0.5
+    }
     /// 进入之前手指滑动超过这个距离，仍按普通的空格处理。
     static let holdSlop: CGFloat = 10
 

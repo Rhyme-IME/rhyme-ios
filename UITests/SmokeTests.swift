@@ -394,13 +394,20 @@ final class SmokeTests: XCTestCase {
         // 逐个查询元素时界面可能已经变化，所以从一次快照中读取全部位置。
         guard let root = try? app.snapshot() else { return XCTFail("\(name)：读不到界面") }
         var tops: [CGFloat] = [], pending: [any XCUIElementSnapshot] = [root]
+        // iOS 27 的 app.snapshot() 对扩展子树返回局部坐标，和上面读取按键一样直接查询屏幕坐标。
+        let content = element(app, "rime.keyboard.content")
+        let contentTop = content.exists ? content.frame.minY : nil
         while let item = pending.popLast() {
             pending += item.children
             let frame = item.frame
             if frame.width == width, frame.maxY >= height - 1, frame.minY > height * 0.4, frame.minY < keyTop { tops.append(frame.minY) }
         }
         guard let top = tops.min() else { return XCTFail("\(name)：找不到键盘底板") }
-        // 系统可能在顶部多留 17pt，扩展无法得知也无法去掉，两种结果都算正确。
+        // 分开量系统留白和扩展内部高度，否则压扁候选栏也能让总距离看起来正确。
+        if let contentTop {
+            XCTAssertEqual(keyTop - contentTop, expected, accuracy: 1.5, "\(name)：扩展内部高度变化")
+            print("KEYBOARD_GAP \(name) 底板=\(top) 扩展=\(contentTop) 首行=\(keyTop) 留白=\(contentTop - top)")
+        }
         let distance = keyTop - top
         XCTAssertTrue([expected, expected + 17].contains { abs(distance - $0) <= 1.5 }, "\(name)：第一行按键到键盘顶边 \(distance)pt")
     }

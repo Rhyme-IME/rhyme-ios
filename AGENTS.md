@@ -20,7 +20,7 @@ iOS 端 Rime 输入法：主 App 负责设置和 WebDAV 同步，键盘扩展负
 | 没有 Xcode 时检查类型 | `scripts/typecheck.sh` |
 | 编译 librime | `scripts/build-librime.sh [iphoneos] [iphonesimulator] [macosx]` |
 
-IPA 由 `.github/workflows/build.yml` 构建。推送会取消同一分支上正在进行的构建。
+IPA 由 `.github/workflows/build.yml` 构建。推送会取消同一分支上正在进行的构建。手动触发时选择 `build_only`，只构建 IPA，不运行测试。
 
 ## 约定
 
@@ -35,6 +35,7 @@ IPA 由 `.github/workflows/build.yml` 构建。推送会取消同一分支上正
 - `scripts/user_predict.patch` 修改了万象的 `user_predict.lua`：让联想和上下文调频同时生效，并在繁体下按转换前的词学习。升级万象时要重新核对。
 - 键盘的尺寸和颜色以 `Reference` 的采集结果为准，不凭印象调整。真机与模拟器不一致时以真机截图为准，例如小写字母的基线。
 - 键盘高度固定，按键始终按底边对齐原生。系统有时会在扩展上方多留 17pt，扩展读不到也去不掉，不要再根据临时高度、通知等线索推断并扣减：换一个宿主 App 就会判断错，使候选栏被压扁。数值由宿主进程里的 UIKit 计算（`+[UIKeyboardImpl shouldPadTopOfKeyboardForOrientation:]` 为真时加 `24 − keyplanePadding`，系统布局尚未载入时为 0），依据都在宿主 App 的内存里，扩展没有接口能修改。
+- 上述 17pt 常见于键盘没有收起就切换 App 之后，离开前已经收起则不出现。`KeyboardSettings.dismissOnAppSwitch` 因此在底边上滑或宿主失去活跃状态时收起键盘，默认关闭。真机（iOS 27.3）已确认有效；iOS 27.2 模拟器中键盘会收起，返回后仍多 17pt，所以不能用模拟器判断这个开关是否有效。
 - 浅色键帽的颜色来自 `KeyFillView` 的滤镜，结果略超纯白，截图会截断到 255，不能靠截图判断颜色是否一致。要验证滤镜是否生效，可临时把底色改成黑色，生效时键帽仍是白色。
 - 展开候选的动画按 `Reference` 的 `testExpandAnimation` 录像还原：0.25 秒，一行候选滑到网格位置，其余各行随下边缘露出，按键淡出。`CandidateBar` 始终占满展开后的范围，收起时靠 `point(inside:)` 把下方的触摸留给按键。
 - 触发范围以 `Reference` 中 `testTouchAreas` 的逐点实测为准。系统会丢掉落在扩展全透明像素上的触摸，所以可触摸区域必须垫 `UIColor.touchable`，不能改回透明。

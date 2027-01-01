@@ -93,6 +93,14 @@ struct SettingsView: View {
             }
 
             Section {
+                Toggle("切换 App 时自动收起键盘", isOn: $settings.dismissOnAppSwitch)
+            } header: {
+                Text("实验功能")
+            } footer: {
+                Text("用于避免键盘未收起就切换 App 后，键盘顶部多出留白。下次弹出键盘时生效。底边上滑或 App 失去活跃状态时会尝试收起键盘。取消切换或打开控制中心也可能触发，返回后可能需要重新点按输入框。此功能不保证消除顶部留白。")
+            }
+
+            Section {
                 NavigationLink("开源许可") { NoticesView() }
             }
         }
