@@ -55,7 +55,7 @@ targets:
         # 服务器地址由用户填写，局域网内的 NAS 常常只提供 HTTP。
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
-        NSLocalNetworkUsageDescription: 用于连接局域网内的 WebDAV 服务器，同步个人词库。
+        NSLocalNetworkUsageDescription: 用于连接局域网内的 WebDAV 服务器，同步个人词库和剪贴板。
     entitlements:
       path: App/Rime.entitlements
       properties:
@@ -69,6 +69,7 @@ targets:
       - Engine/RimeEngine.swift
       - Engine/NinePinyin.swift
     dependencies:
+      - package: RimeSync
       - framework: Frameworks/Rime.xcframework
         embed: false
     settings:
@@ -81,6 +82,9 @@ targets:
         CFBundleDisplayName: Rime
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # 剪贴板由键盘直接同步，与主 App 一样要能连接 HTTP 服务器。
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
         NSExtension:
           NSExtensionPointIdentifier: com.apple.keyboard-service
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).KeyboardViewController

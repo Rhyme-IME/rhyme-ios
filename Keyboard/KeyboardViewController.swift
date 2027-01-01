@@ -1,4 +1,5 @@
 import OSLog
+import RimeSync
 import UIKit
 
 final class KeyboardViewController: UIInputViewController {
@@ -229,6 +230,28 @@ final class KeyboardViewController: UIInputViewController {
         if settings.haptics { haptics.prepare() }
         session.start(settings)
         relayout()
+        if hasFullAccess { syncClipboard(storage) }
+    }
+
+    private var clipboardTask: Task<Void, Never>?
+    /// 所有控制器中最近一次的任务。同一时间只能有一个任务读写同步状态。
+    private static var lastClipboardTask: Task<Void, Never>?
+
+    /// 键盘弹出期间持续同步剪贴板，收起时由 `stopSession` 取消。
+    /// 读取剪贴板时系统可能询问用户，其间会阻塞，所以不能放在主线程。
+    private func syncClipboard(_ storage: Storage) {
+        guard let group = storage.group else { return }
+        let previous = Self.lastClipboardTask
+        previous?.cancel()
+        let task = Task.detached(priority: .utility) {
+            await previous?.value
+            guard !Task.isCancelled, let access = ClipboardAccess.load(group: group) else { return }
+            await access.sync(clipboard: SystemClipboard(), stateURL: storage.clipboardState).watch { error in
+                ClipboardReport(date: .now, failure: error?.localizedDescription).save(to: storage)
+            }
+        }
+        clipboardTask = task
+        Self.lastClipboardTask = task
     }
 
     /// 多个 App 的键盘可能共用一个扩展进程，会互相收到对方的前后台通知。
@@ -252,6 +275,8 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func stopSession() {
+        clipboardTask?.cancel()
+        clipboardTask = nil
         guard let session else { return }
         self.session = nil
         session.stop()

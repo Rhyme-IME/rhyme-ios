@@ -127,6 +127,7 @@ struct NoticesView: View {
 
 struct SyncView: View {
     @Environment(SyncService.self) private var sync
+    @Environment(\.scenePhase) private var scenePhase
     @State private var isRenaming = false
     @State private var newName = ""
 
@@ -192,6 +193,28 @@ struct SyncView: View {
             } footer: {
                 Text("打开 App 时会自动同步。PC 端需要先执行一次“用户资料同步”，词库才会出现在同步目录中。")
             }
+
+            Section {
+                Toggle("同步剪贴板", isOn: $sync.syncsClipboard)
+                    .disabled(!sync.isConfigured)
+                if let message = sync.clipboardError {
+                    Text(message).foregroundStyle(.red)
+                } else if let report = sync.clipboardReport {
+                    if let failure = report.failure {
+                        Text("上次同步失败：\(failure)").foregroundStyle(.red)
+                    } else {
+                        LabeledContent("上次同步", value: report.date.formatted(date: .abbreviated, time: .shortened))
+                    }
+                }
+            } header: {
+                Text("剪贴板")
+            } footer: {
+                Text("Rime 键盘弹出期间，实时上传本机新复制的文字，并取回其他设备最新复制的文字，取回后可直接粘贴。键盘收起后停止。实时取回需要新版 rime-webdav 服务端，连接其他 WebDAV 服务时每 5 秒检查一次。需要打开“允许完全访问”。系统询问是否允许粘贴时，需要选择允许；可在系统设置的 Rime 页面中把“从其他 App 粘贴”改为“允许”。\n\n服务器上只保留最新一条，以明文存放。复制的密码和验证码也可能被上传。打开后，键盘会保存服务器账号并连接该服务器；关闭后，键盘中的账号随即删除，服务器上的最后一条仍然保留。")
+            }
+        }
+        .onAppear { sync.refreshClipboardReport() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { sync.refreshClipboardReport() }
         }
         .autocorrectionDisabled()
         .textInputAutocapitalization(.never)

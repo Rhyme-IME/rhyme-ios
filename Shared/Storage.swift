@@ -13,6 +13,8 @@ struct Storage {
     let root: URL
     /// 为 false 时没有可用的 App Group，键盘与主 App 的数据互不相通。
     let isShared: Bool
+    /// App Group 的实际名称，它同时是主 App 与键盘共用的钥匙串分组。
+    let group: String?
 
     /// librime 用户目录。
     var user: URL { root.appending(component: "Rime") }
@@ -20,10 +22,14 @@ struct Storage {
     var sync: URL { root.appending(component: "Sync") }
     var syncManifest: URL { root.appending(component: "sync-manifest.json") }
 
-    init(sharedSupport: URL, root: URL, isShared: Bool) {
+    var clipboardState: URL { root.appending(component: "clipboard-state.json") }
+    var clipboardReport: URL { root.appending(component: "clipboard-report.json") }
+
+    init(sharedSupport: URL, root: URL, isShared: Bool, group: String? = nil) {
         self.sharedSupport = sharedSupport
         self.root = root
         self.isShared = isShared
+        self.group = group
     }
 
     static func current(bundle: Bundle = .main) -> Storage {
@@ -31,7 +37,7 @@ struct Storage {
         let support = appBundleURL(for: bundle.bundleURL).appending(component: "SharedSupport")
         for group in candidateGroups(bundle: bundle) {
             if let container = files.containerURL(forSecurityApplicationGroupIdentifier: group) {
-                return Storage(sharedSupport: support, root: container, isShared: true)
+                return Storage(sharedSupport: support, root: container, isShared: true, group: group)
             }
         }
         let fallback = files.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]

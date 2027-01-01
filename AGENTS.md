@@ -4,18 +4,18 @@ iOS 端 Rime 输入法：主 App 负责设置和 WebDAV 同步，键盘扩展负
 
 ## 目录
 
-- `App/`：主 App（SwiftUI）。唯一联网的部分，账号信息不进入键盘扩展。
+- `App/`：主 App（SwiftUI）。负责词库同步和模型下载，保存 WebDAV 账号。
 - `Keyboard/`：键盘扩展（UIKit）。`KeyboardLayout` 只做纯计算，`KeysView` 处理触控。
 - `Engine/`：librime 的 Swift 封装，`Engine/Tests` 在 macOS 上用真实方案运行。
 - `Shared/`：两个目标共用的路径和设置。
-- `Packages/RimeSync/`：WebDAV 客户端和快照搬运，不依赖 librime。
+- `Packages/RimeSync/`：WebDAV 客户端、快照搬运和剪贴板同步，不依赖 librime。
 - `Reference/`：采集系统原生键盘截图和坐标的独立工程，不随产品发布。
 
 ## 命令
 
 | 用途 | 命令 |
 | --- | --- |
-| 同步测试（真实 WebDAV 服务） | `scripts/test-sync.sh apache`、`scripts/test-sync.sh wsgidav` |
+| 同步测试（真实 WebDAV 服务） | `scripts/test-sync.sh apache`、`scripts/test-sync.sh wsgidav`；测试剪贴板实时送达用 `RIME_WEBDAV=<rime-webdav 仓库> scripts/test-sync.sh rime` |
 | 预编译词库并测试引擎 | `scripts/prepare-schema.sh` |
 | 没有 Xcode 时检查类型 | `scripts/typecheck.sh` |
 | 编译 librime | `scripts/build-librime.sh [iphoneos] [iphonesimulator] [macosx]` |
@@ -39,12 +39,15 @@ IPA 由 `.github/workflows/build.yml` 构建。推送会取消同一分支上正
 - 浅色键帽的颜色来自 `KeyFillView` 的滤镜，结果略超纯白，截图会截断到 255，不能靠截图判断颜色是否一致。要验证滤镜是否生效，可临时把底色改成黑色，生效时键帽仍是白色。
 - 展开候选的动画按 `Reference` 的 `testExpandAnimation` 录像还原：0.25 秒，一行候选滑到网格位置，其余各行随下边缘露出，按键淡出。`CandidateBar` 始终占满展开后的范围，收起时靠 `point(inside:)` 把下方的触摸留给按键。
 - 触发范围以 `Reference` 中 `testTouchAreas` 的逐点实测为准。系统会丢掉落在扩展全透明像素上的触摸，所以可触摸区域必须垫 `UIColor.touchable`，不能改回透明。
+- 键盘扩展只有剪贴板同步会联网。账号经 `ClipboardAccess` 放进以 App Group 命名的钥匙串分组，只在用户打开开关时存在，关闭后立即删除；不要写进共享容器的文件，也不要用于其他功能。
+- 剪贴板只有 `<同步目录>/clipboard.txt` 一个文件，是“只写本机设备目录”的唯一例外。规则与 rime-webdav 的 `internal/mirror/clipboard.go` 一致，修改时两边都要检查。状态文件和日志只能记录摘要，不能记录原文。实时送达依靠 rime-webdav 的长轮询（`Prefer: wait=秒数`），其他服务器没有返回 `Preference-Applied` 时按间隔检查。
+- 读取 `UIPasteboard` 的内容可能弹出系统询问并阻塞，不能放在主线程；先比较 `changeCount`，没有变化就不读取。
 - 依赖版本以提交号或 SHA-256 锁定在脚本里；升级内置组件时同步更新 `Resources/THIRD_PARTY_NOTICES.txt`。
 
 - 内置方案固定为万象标准版，26 键（`wanxiang`）和 9 键（`wanxiang_t9`）都必须写入 `wanxiang.userdb`，这是与 PC 端互通的前提。升级万象后要确认 `Engine/Tests` 中的 PC 端兼容测试仍然通过。
 
 ## 数据安全
 
-- 同步只写入本机设备目录，不修改、不删除其他设备的快照；`WebDAVClient` 不提供删除接口。
+- 词库同步只写入本机设备目录，不修改、不删除其他设备的快照；`WebDAVClient` 不提供删除接口。
 - 设备 ID 是服务器上的目录名，修改后旧目录会变成一台多余的设备。显示名称另存在设备目录的 `device-name.txt`，rime-webdav 的网页和电脑端读写同一个文件，格式和长度限制要保持一致。
 - 引擎不写日志文件，避免在设备上留下输入内容。

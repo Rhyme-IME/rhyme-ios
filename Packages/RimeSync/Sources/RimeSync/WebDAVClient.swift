@@ -28,9 +28,11 @@ public struct WebDAVClient: Sendable {
     private let root: URL
     private let authorization: String
     private let session: URLSession
+    private let timeout: TimeInterval
 
-    public init(root: URL, username: String, password: String, session: URLSession = .shared) {
+    public init(root: URL, username: String, password: String, session: URLSession = .shared, timeout: TimeInterval = 60) {
         self.root = root
+        self.timeout = timeout
         self.authorization = "Basic " + Data("\(username):\(password)".utf8).base64EncodedString()
         self.session = session
     }
@@ -50,6 +52,34 @@ public struct WebDAVClient: Sendable {
 
     public func download(_ path: [String]) async throws -> Data {
         try await send(request("GET", url(path, isDirectory: false)), accepting: [200])
+    }
+
+    struct Change {
+        /// 与 `version` 相同或文件不存在时为 nil。
+        var data: Data?
+        var version: String?
+        /// 服务器支持等待更新。
+        var waits: Bool
+    }
+
+    /// 下载与 `version` 不同的内容。服务器不提供 ETag 时每次都会下载。
+    ///
+    /// - Parameter wait: 没有变化时，请求服务器最多等待这么多秒，有更新就立即返回。
+    ///   只有 rime-webdav 支持，其他服务器会忽略并立即返回。
+    func download(_ path: [String], ifChangedFrom version: String?, wait: Int?) async throws -> Change {
+        var request = request("GET", url(path, isDirectory: false))
+        if let version { request.setValue(version, forHTTPHeaderField: "If-None-Match") }
+        if let wait {
+            request.setValue("wait=\(wait)", forHTTPHeaderField: "Prefer")
+            request.timeoutInterval += TimeInterval(wait)
+        }
+        let (data, response) = try await respond(to: request, accepting: [200, 304, 404])
+        let waits = response.value(forHTTPHeaderField: "Preference-Applied") != nil
+        switch response.statusCode {
+        case 304: return Change(data: nil, version: version, waits: waits)
+        case 404: return Change(data: nil, version: nil, waits: waits)
+        default: return Change(data: data, version: response.value(forHTTPHeaderField: "ETag"), waits: waits)
+        }
     }
 
     public func upload(_ data: Data, to path: [String]) async throws {
@@ -76,16 +106,21 @@ public struct WebDAVClient: Sendable {
     }
 
     private func request(_ method: String, _ url: URL) -> URLRequest {
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 60)
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
         request.httpMethod = method
         request.setValue(authorization, forHTTPHeaderField: "Authorization")
         return request
     }
 
     private func send(_ request: URLRequest, accepting codes: Set<Int>) async throws -> Data {
+        try await respond(to: request, accepting: codes).0
+    }
+
+    private func respond(to request: URLRequest, accepting codes: Set<Int>) async throws -> (Data, HTTPURLResponse) {
         let (data, response) = try await session.data(for: request)
-        guard let status = (response as? HTTPURLResponse)?.statusCode else { throw WebDAVError.invalidResponse }
-        if codes.contains(status) { return data }
+        guard let response = response as? HTTPURLResponse else { throw WebDAVError.invalidResponse }
+        let status = response.statusCode
+        if codes.contains(status) { return (data, response) }
         let path = request.url?.path(percentEncoded: false) ?? ""
         switch status {
         case 401, 403: throw WebDAVError.unauthorized

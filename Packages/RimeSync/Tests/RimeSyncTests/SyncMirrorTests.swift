@@ -5,9 +5,11 @@ import Testing
 /// 需要真实的 WebDAV 服务，由 scripts/test-sync.sh 启动并通过环境变量传入地址。
 private let serverURL = ProcessInfo.processInfo.environment["WEBDAV_URL"].flatMap(URL.init(string:))
 
-private func client(password: String = "test") -> WebDAVClient {
+private func client(password: String = testPassword) -> WebDAVClient {
     WebDAVClient(root: serverURL!, username: "test", password: password)
 }
+
+let testPassword = ProcessInfo.processInfo.environment["WEBDAV_PASSWORD"] ?? "test"
 
 /// 一台模拟设备，拥有独立的本地同步目录和状态文件。
 private struct Device {

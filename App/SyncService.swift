@@ -22,6 +22,17 @@ final class SyncService {
     }
     private(set) var isRenaming = false
     private(set) var renameError: String?
+    /// 剪贴板由键盘同步，主 App 只负责把账号提供给键盘或收回。
+    var syncsClipboard: Bool {
+        didSet {
+            UserDefaults.standard.set(syncsClipboard, forKey: Self.clipboardKey)
+            // 键盘只在弹出时读取账号，收起后新的开关才会生效。
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+            updateClipboardAccess()
+        }
+    }
+    private(set) var clipboardError: String?
+    private(set) var clipboardReport: ClipboardReport?
 
     var isRunning: Bool {
         if case .running = status { true } else { false }
@@ -30,6 +41,7 @@ final class SyncService {
     var isConfigured: Bool { !configuration.server.isEmpty }
 
     private static let deviceNameKey = "device-name"
+    private static let clipboardKey = "clipboard-sync"
     @ObservationIgnored private let storage: Storage
     /// 上次使用的连接。目标变化后，原有的同步状态不再有效。
     @ObservationIgnored private var saved: SyncConfiguration
@@ -43,6 +55,9 @@ final class SyncService {
         saved = configuration
         password = PasswordStore.load()
         deviceName = UserDefaults.standard.string(forKey: Self.deviceNameKey) ?? ""
+        syncsClipboard = UserDefaults.standard.bool(forKey: Self.clipboardKey)
+        // 删除 App 后钥匙串仍会保留，重装时要清掉上次留给键盘的账号。
+        updateClipboardAccess()
     }
 
     func saveConfiguration() throws {
@@ -54,7 +69,44 @@ final class SyncService {
         }
         configuration.save()
         saved = configuration
+        updateClipboardAccess()
         try PasswordStore.save(password)
+    }
+
+    func refreshClipboardReport() {
+        clipboardReport = ClipboardReport.load(from: storage)
+    }
+
+    private func updateClipboardAccess() {
+        clipboardError = nil
+        guard let group = storage.group else {
+            if syncsClipboard { clipboardError = "签名中没有 App Group，键盘无法读取服务器账号" }
+            return
+        }
+        do {
+            guard syncsClipboard, isConfigured else { return removeClipboardAccess(group) }
+            let access = try ClipboardAccess(
+                root: configuration.rootURL(), username: configuration.username,
+                password: password, remotePath: configuration.remotePath()
+            )
+            let current = ClipboardAccess.load(group: group)
+            guard access != current else { return }
+            if access.root != current?.root || access.remotePath != current?.remotePath {
+                removeClipboardAccess(group)
+                try access.sync(clipboard: SystemClipboard(), stateURL: storage.clipboardState).begin()
+            }
+            try access.save(group: group)
+        } catch {
+            removeClipboardAccess(group)
+            clipboardError = error.localizedDescription
+        }
+    }
+
+    private func removeClipboardAccess(_ group: String) {
+        ClipboardAccess.remove(group: group)
+        try? FileManager.default.removeItem(at: storage.clipboardState)
+        try? FileManager.default.removeItem(at: storage.clipboardReport)
+        clipboardReport = nil
     }
 
     func sync() async {

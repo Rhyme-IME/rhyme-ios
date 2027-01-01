@@ -1,7 +1,7 @@
 import Foundation
 import Security
 
-/// WebDAV 连接设置。只有主 App 联网同步，键盘扩展不接触账号信息。
+/// WebDAV 连接设置。保存在主 App 中，开启剪贴板同步后才通过 `ClipboardAccess` 提供给键盘。
 struct SyncConfiguration: Codable, Equatable {
     enum Invalid: Error, LocalizedError {
         case server
