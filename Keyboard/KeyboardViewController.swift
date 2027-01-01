@@ -27,24 +27,15 @@ final class KeyboardViewController: UIInputViewController {
     // MARK: 生命周期
 
     #if GAP_LAB && targetEnvironment(simulator)
-    private var gapExtra: CGFloat = 0
     private lazy var gapMode = (try? String(contentsOf: Storage.current().root.appending(component: "gap-mode"), encoding: .utf8)) ?? "missing"
 
-    override func loadView() {
-        if gapMode == "plain" {
-            view = UIView(frame: .zero)
-        } else {
-            super.loadView()
-        }
-    }
-
-    private func measureGap() {
-        guard isVisible, let window = view.window, let scene = window.windowScene else { return }
-        let screen = scene.screen.coordinateSpace
-        let frame = view.convert(view.bounds, to: screen)
-        let guide = view.keyboardLayoutGuide.layoutFrame
-        let info = "mode=\(gapMode) frame=\(frame) guide=\(guide) window=\(window.frame) scene=\(scene.effectiveGeometry.coordinateSpace.bounds) safe=\(view.safeAreaInsets) margins=\(view.layoutMargins)"
+    @objc private func gapTransition(_ notification: Notification) {
+        let event = notification.name == .NSExtensionHostWillResignActive ? "resign" : "background"
+        let own = (notification.object as? NSExtensionContext).map { $0 === extensionContext } ?? false
+        let attempt = own && gapMode == event && viewIfLoaded?.window != nil
+        let info = "mode=\(gapMode) event=\(event) own=\(own) visible=\(isVisible) dismiss=\(attempt)"
         Logger(subsystem: "dev.sor85.rime", category: "gap").notice("\(info, privacy: .public)")
+        if attempt { dismissKeyboard() }
     }
     #endif
 
@@ -70,24 +61,14 @@ final class KeyboardViewController: UIInputViewController {
         [pinyinBar, candidateBar, message, keysView].forEach(content.addSubview)
         #if GAP_LAB && targetEnvironment(simulator)
         content.accessibilityIdentifier = "rime.keyboard.content.\(gapMode)"
-        if gapMode == "assistant" {
-            inputAssistantItem.leadingBarButtonGroups = []
-            inputAssistantItem.trailingBarButtonGroups = []
-        }
-        if gapMode == "opaque" {
-            view.backgroundColor = .systemBackground
-            view.isOpaque = true
-        }
-        if gapMode == "compact" { traitOverrides.verticalSizeClass = .compact }
-        if gapMode.hasPrefix("fixed"), let target = Int(gapMode.dropFirst(5)) {
-            gapExtra = CGFloat(target) - KeyboardMetrics.portrait.totalHeight
+        for name in [Notification.Name.NSExtensionHostWillResignActive, .NSExtensionHostDidEnterBackground] {
+            NotificationCenter.default.addObserver(self, selector: #selector(gapTransition(_:)), name: name, object: nil)
         }
         // 粉色上半段越过扩展边界，下半段留在扩展内，作为截图对照。
         let strip = UIView(frame: CGRect(x: 70, y: -15, width: 48, height: 18))
         strip.backgroundColor = .magenta
         strip.isUserInteractionEnabled = false
         content.addSubview(strip)
-        _ = view.keyboardLayoutGuide
         #endif
         pinyinBar.onSelect = { [weak self] in self?.session?.choosePinyin($0) }
 
@@ -130,9 +111,6 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        #if GAP_LAB && targetEnvironment(simulator)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.75) { [weak self] in self?.measureGap() }
-        #endif
         // 系统在窗口上装有屏幕边缘手势，会推迟甚至吞掉靠边按键的触摸。
         view.window?.gestureRecognizers?.forEach { $0.delaysTouchesBegan = false }
     }
@@ -203,9 +181,6 @@ final class KeyboardViewController: UIInputViewController {
         var metrics: KeyboardMetrics = settings.layout == .nine && page != .symbols ? .ninePortrait : .portrait
         // 有主屏幕按钮的机型，键盘下方没有系统的地球键区域，末行要与屏幕底边留出距离。
         if needsInputModeSwitchKey { metrics.insets.bottom = 3 }
-        #if GAP_LAB && targetEnvironment(simulator)
-        metrics.candidateHeight += gapExtra
-        #endif
         return metrics
     }
 

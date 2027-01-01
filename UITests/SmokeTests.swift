@@ -155,6 +155,12 @@ final class SmokeTests: XCTestCase {
 
     #if GAP_LAB
     private var mode = "baseline"
+    private func closeForGapTest(_ app: XCUIApplication) {
+        app.staticTexts["启用键盘"].firstMatch.tap()
+        settle()
+        XCTAssertFalse(isKeyboardShown(app), "手动收起失败")
+    }
+
     func testGapLab() throws {
         continueAfterFailure = true
         let app = XCUIApplication()
@@ -164,7 +170,7 @@ final class SmokeTests: XCTestCase {
         element(app, "拼音 26 键").tap()
         element(app, "trial").tap()
         switchToRime(app)
-        for variant in ["baseline", "assistant", "opaque", "compact", "fixed226", "fixed237", "fixed253", "fixed271", "fixed299", "plain"] {
+        for variant in ["baseline", "manual", "resign", "background"] {
             mode = variant
             app.terminate()
             app.launchEnvironment["GAP_MODE"] = mode
@@ -173,12 +179,29 @@ final class SmokeTests: XCTestCase {
             guard field.waitForExistence(timeout: 15) else { XCTFail("\(mode) 缺少输入框"); continue }
             field.tap()
             guard rimeKey(app).waitForExistence(timeout: 15) else { XCTFail("\(mode) 没有直接恢复 Rime"); switchToRime(app); continue }
-            let expected = CGFloat(Int(mode.dropFirst(5)) ?? 254) - 201
-            checkHeight(app, mode + "-before", expected: expected)
+            checkHeight(app, mode + "-before")
+            if mode == "manual" { closeForGapTest(app) }
             XCUIDevice.shared.press(.home)
             settle()
             app.activate()
-            checkHeight(app, mode + "-after", expected: expected)
+            settle()
+            let restored = isKeyboardShown(app)
+            print("GAP_FOCUS \(mode) restored=\(restored)")
+            if !restored { field.tap() }
+            checkHeight(app, mode + "-after")
+            if mode == "baseline" {
+                closeForGapTest(app)
+                field.tap()
+                checkHeight(app, "reopen-after")
+                closeForGapTest(app)
+                XCUIDevice.shared.press(.home)
+                settle()
+                app.activate()
+                settle()
+                XCTAssertFalse(isKeyboardShown(app))
+                field.tap()
+                checkHeight(app, "reset-after")
+            }
         }
     }
     #endif
