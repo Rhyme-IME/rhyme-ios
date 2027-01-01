@@ -121,6 +121,7 @@ struct SettingsView: View {
         }
         .navigationTitle("Rime")
         .onChange(of: settings) { _, new in try? new.save(to: storage) }
+        .onChange(of: sync.settingsRevision) { settings = KeyboardSettings.load(from: storage) }
     }
 
     private var hapticLevel: Binding<Double> {
@@ -220,7 +221,7 @@ struct SyncView: View {
                 .disabled(!sync.isConfigured)
                 status
             } footer: {
-                Text("打开 App 时会自动同步。PC 端需要先执行一次“用户资料同步”，词库才会出现在同步目录中。")
+                Text("打开 App 时会自动同步词库和万象设置。PC 端需要先执行一次“用户资料同步”，词库才会出现在同步目录中。")
             }
 
             Section {

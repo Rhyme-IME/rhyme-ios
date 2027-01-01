@@ -132,6 +132,30 @@ public struct SyncMirror: Sendable {
         return name
     }
 
+    func isOwn(_ device: String) -> Bool { device == deviceID }
+
+    /// 服务器上所有设备的目录名，同步目录不存在时为空。
+    func deviceNames() async throws -> [String] {
+        do {
+            return try await client.list(remotePath).filter { $0.isDirectory && Self.isSafe($0.name) }.map(\.name)
+        } catch WebDAVError.notFound {
+            return []
+        }
+    }
+
+    func download(device: String, name: String) async throws -> Data? {
+        do {
+            return try await client.download(remotePath + [device, name])
+        } catch WebDAVError.notFound {
+            return nil
+        }
+    }
+
+    func uploadOwn(_ data: Data, name: String) async throws {
+        try await makeOwnDirectory()
+        try await client.upload(data, to: remotePath + [deviceID, name])
+    }
+
     private func makeOwnDirectory() async throws {
         let own = remotePath + [deviceID]
         for count in 1...own.count { try await client.makeDirectory(Array(own.prefix(count))) }

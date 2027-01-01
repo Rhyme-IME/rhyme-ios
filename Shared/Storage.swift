@@ -22,6 +22,9 @@ struct Storage {
     var sync: URL { root.appending(component: "Sync") }
     var syncManifest: URL { root.appending(component: "sync-manifest.json") }
 
+    /// 上次同步万象设置的结果。
+    var settingsState: URL { root.appending(component: "settings-state.json") }
+
     var clipboardState: URL { root.appending(component: "clipboard-state.json") }
     var clipboardReport: URL { root.appending(component: "clipboard-report.json") }
     var clipboardLog: URL { root.appending(component: "clipboard-log.jsonl") }

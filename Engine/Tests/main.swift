@@ -333,6 +333,20 @@ func testOptions() throws {
         check("英文自动加空格：\(spaces)", commit == expected, commit ?? "无")
         engine.close()
     }
+    // 从电脑同步来的取值要与在手机上打开选项效果相同。
+    try compare("同步来的模糊音", "wanxiang", "zongguo", { $0.apply("true", for: "fuzzy/z_zh") }) { $0.contains("中国") }
+    try compare("同步来的字形", "wanxiang", "fazhan", { $0.apply("s2t", for: "script") }) { $0.contains("發展") }
+    var synced = WanxiangOptions()
+    for (key, value) in WanxiangOptions().syncValues {
+        let new = switch key {
+        case "script": "s2tw"
+        case "english_spacing", "user_predict": "off"
+        default: value == "true" ? "false" : "true"
+        }
+        check("同步 \(key)", synced.apply(new, for: key) && synced.syncValues[key] == new, synced.syncValues[key] ?? "无")
+    }
+    let unchanged = synced
+    check("拒绝手机不支持的取值", !synced.apply("post", for: "user_predict") && !synced.apply("before", for: "english_spacing") && !synced.apply("5", for: "page_size") && synced == unchanged)
     let prisms = try FileManager.default.contentsOfDirectory(atPath: work.appending(components: "options", "build").path)
     check("每种布局只保留一份模糊音索引", prisms.filter { $0.contains("_fuzzy_") }.count == 2, "\(prisms)")
 }

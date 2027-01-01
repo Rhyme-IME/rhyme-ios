@@ -121,3 +121,81 @@ extension WanxiangOptions {
             + ["s2t", "s2hk", "s2tw"].map { ("\($0)/tags/@1", "wanxiang_predict") }
     }
 }
+
+/// 与电脑共用的设置。名称和取值与 rime-webdav 的 `internal/settings` 一致，修改时两边都要检查。
+extension WanxiangOptions {
+    enum SyncKey {
+        static let script = "script"
+        static let emoji = "emoji"
+        static let tones = "tone_display"
+        static let rareCharacters = "charset_filter"
+        static let personalContext = "user_predict"
+        static let model = "contextual_suggestions"
+        static let swapsOnRetype = "fallback_reorder"
+        static let correction = "correction"
+        static let completion = "completion"
+        static let english = "english"
+        static let translation = "english_chinese"
+        static let spacing = "english_spacing"
+    }
+
+    private static let syncedFlags: [String: WritableKeyPath<WanxiangOptions, Bool>] = [
+        SyncKey.emoji: \.emoji, SyncKey.tones: \.showsTones, SyncKey.rareCharacters: \.hidesRareCharacters,
+        SyncKey.model: \.ranksByModel, SyncKey.swapsOnRetype: \.swapsOnRetype,
+        SyncKey.correction: \.corrects, SyncKey.completion: \.completes,
+        SyncKey.english: \.englishWords, SyncKey.translation: \.translatesEnglish,
+    ]
+
+    var syncValues: [String: String] {
+        var values = Self.syncedFlags.mapValues { String(self[keyPath: $0]) }
+        for item in Fuzzy.allCases { values[item.syncKey] = String(fuzzy.contains(item)) }
+        values[SyncKey.script] = script.rawValue
+        values[SyncKey.spacing] = spacesEnglish ? "smart" : "off"
+        // 电脑上的“弹出预测”与上下文调频互斥，手机可以同时打开，所以只同步调频。
+        values[SyncKey.personalContext] = ranksByPersonalContext ? "reorder" : "off"
+        return values
+    }
+
+    /// 写入其他设备的取值。手机不支持时返回 false，不做修改。
+    @discardableResult
+    mutating func apply(_ value: String, for key: String) -> Bool {
+        switch key {
+        case SyncKey.script:
+            guard let new = Script(rawValue: value) else { return false }
+            script = new
+        case SyncKey.spacing:
+            guard ["smart", "off"].contains(value) else { return false }
+            spacesEnglish = value == "smart"
+        case SyncKey.personalContext:
+            guard ["reorder", "off"].contains(value) else { return false }
+            ranksByPersonalContext = value == "reorder"
+        default:
+            guard let isOn = Bool(value) else { return false }
+            if let path = Self.syncedFlags[key] {
+                self[keyPath: path] = isOn
+            } else if let item = Fuzzy.allCases.first(where: { $0.syncKey == key }) {
+                if isOn { fuzzy.insert(item) } else { fuzzy.remove(item) }
+            } else {
+                return false
+            }
+        }
+        return true
+    }
+}
+
+extension WanxiangOptions.Fuzzy {
+    var syncKey: String {
+        switch self {
+        case .zZh: "fuzzy/z_zh"
+        case .cCh: "fuzzy/c_ch"
+        case .sSh: "fuzzy/s_sh"
+        case .nL: "fuzzy/nl"
+        case .hF: "fuzzy/hf"
+        case .rL: "fuzzy/rl"
+        case .rY: "fuzzy/ry"
+        case .kG: "fuzzy/kg"
+        case .enEng: "fuzzy/en_eng"
+        case .inIng: "fuzzy/in_ing"
+        }
+    }
+}

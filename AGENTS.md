@@ -8,7 +8,7 @@ iOS 端 Rime 输入法：主 App 负责设置和 WebDAV 同步，键盘扩展负
 - `Keyboard/`：键盘扩展（UIKit）。`KeyboardLayout` 只做纯计算，`KeysView` 处理触控。
 - `Engine/`：librime 的 Swift 封装，`Engine/Tests` 在 macOS 上用真实方案运行。
 - `Shared/`：两个目标共用的路径和设置。
-- `Packages/RimeSync/`：WebDAV 客户端、快照搬运和剪贴板同步，不依赖 librime。
+- `Packages/RimeSync/`：WebDAV 客户端、快照搬运、万象设置和剪贴板同步，不依赖 librime。
 - `Reference/`：采集系统原生键盘截图和坐标的独立工程，不随产品发布。
 - `docs/`：暂未实现的方案。`clipboard-background-sync.md` 记录不弹出键盘也能同步剪贴板的做法和待查明的现象。
 
@@ -32,6 +32,8 @@ IPA 由 `.github/workflows/build.yml` 构建。推送会取消同一分支上正
 - 传给 librime 的路径必须是绝对路径，万象的 Lua 脚本会直接拼接。
 - App Group 组名在运行时由 `Storage` 读取，侧载工具会改写它，不要直接使用声明值。
 - 万象的个性化选项集中在 `Shared/WanxiangOptions.swift`，由 `RimeEngine.open` 应用：运行时开关用 `set_option`，写在方案里的配置在载入方案前改内存副本，都不需要重新部署。新增选项前先用真实引擎确认它在手机键盘上有效果，并在 `Engine/Tests` 的 `testOptions` 中验证。
+- 与电脑共用的万象设置由 `WanxiangOptions.syncValues` 和 `apply` 转换，名称和取值与 rime-webdav 的 `internal/settings/config.go` 一致；合并规则在 `SettingsSync`，与 `internal/settings/settings.go` 一致。修改时两边都要检查。新增选项时，只有电脑上也有同样效果的才加入。
+- 设置逐项带修改时间。时间为 0 是从未修改过的初始值，不能上传，也不显示同步标记。
 - 模糊音需要单独的拼音索引，由 `RimeEngine.buildPrism` 在设备上生成到用户目录。`user_dict` 仍是 `wanxiang`，不影响词库互通。
 - `scripts/user_predict.patch` 修改了万象的 `user_predict.lua`：让联想和上下文调频同时生效，并在繁体下按转换前的词学习。升级万象时要重新核对。
 - 键盘的尺寸和颜色以 `Reference` 的采集结果为准，不凭印象调整。真机与模拟器不一致时以真机截图为准，例如小写字母的基线。

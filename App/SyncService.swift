@@ -40,6 +40,13 @@ final class SyncService {
 
     var isConfigured: Bool { !configuration.server.isEmpty }
 
+    /// 上次同步后的万象设置，用来标记已同步的选项。
+    private(set) var syncedSettings: SettingsSync.Items
+    private(set) var settingsError: String?
+    /// 每次从其他设备更新设置后增加，界面据此重新读取。
+    private(set) var settingsRevision = 0
+    @ObservationIgnored private var isSyncingSettings = false
+
     private static let deviceNameKey = "device-name"
     private static let clipboardKey = "clipboard-sync"
     @ObservationIgnored private let storage: Storage
@@ -54,6 +61,7 @@ final class SyncService {
         self.configuration = configuration
         saved = configuration
         password = PasswordStore.load()
+        syncedSettings = SettingsSync.load(from: storage.settingsState)
         deviceName = UserDefaults.standard.string(forKey: Self.deviceNameKey) ?? ""
         syncsClipboard = UserDefaults.standard.bool(forKey: Self.clipboardKey)
         // 删除 App 后钥匙串仍会保留，重装时要清掉上次留给键盘的账号。
@@ -63,6 +71,8 @@ final class SyncService {
     func saveConfiguration() throws {
         if configuration != saved {
             try? FileManager.default.removeItem(at: storage.syncManifest)
+            try? FileManager.default.removeItem(at: storage.settingsState)
+            syncedSettings = [:]
             // 名称属于原来的服务器目录，下次同步时重新读取。
             deviceName = ""
             renameError = nil
@@ -132,9 +142,44 @@ final class SyncService {
             let uploaded = try await mirror.push()
             // 名称可能在网页中改过。读取失败不影响词库同步。
             if let name = try? await mirror.name() { deviceName = name }
+            await syncSettings()
             status = .finished(.now, downloaded: downloaded.count, uploaded: uploaded.count)
         } catch {
             status = .failed(error.localizedDescription)
+        }
+    }
+
+    /// 与电脑同步万象设置，不涉及词库，失败时不影响词库同步。
+    func syncSettings() async {
+        guard isConfigured, !isSyncingSettings else { return }
+        isSyncingSettings = true
+        defer { isSyncingSettings = false }
+        do {
+            let connection = configuration
+            let storage = storage
+            let merged = try await mirror().syncSettings(
+                stateURL: storage.settingsState,
+                local: { KeyboardSettings.load(from: storage).wanxiang.syncValues },
+                accepts: { key, value in
+                    var options = WanxiangOptions()
+                    return options.apply(value, for: key)
+                },
+                apply: { changes in
+                    var settings = KeyboardSettings.load(from: storage)
+                    for (key, value) in changes { settings.wanxiang.apply(value, for: key) }
+                    try settings.save(to: storage)
+                    settingsRevision += 1
+                }
+            )
+            // 同步期间可能更换了服务器，旧结果不再有效。
+            guard connection == configuration else {
+                try? FileManager.default.removeItem(at: storage.settingsState)
+                return
+            }
+            syncedSettings = merged
+            settingsError = nil
+        } catch {
+            settingsError = error.localizedDescription
         }
     }
 
