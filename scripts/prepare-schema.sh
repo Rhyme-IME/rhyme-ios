@@ -41,5 +41,7 @@ swiftc -O -swift-version 5 -target arm64-apple-macosx14.0 -I "$vendor/build/head
   -Xlinker -force_load -Xlinker "$library" -o "$vendor/engine-test"
 
 "$vendor/engine-test" prebuild "$shared"
-"$vendor/engine-test" test "$shared"
+if [[ "${BUILD_ONLY:-false}" != true ]]; then
+  "$vendor/engine-test" test "$shared"
+fi
 du -sh "$shared"

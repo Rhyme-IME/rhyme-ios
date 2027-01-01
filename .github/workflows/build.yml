@@ -7,6 +7,10 @@ on:
         description: 使用 Xcode 27 构建，并在 iOS 27.2 模拟器中测试
         type: boolean
         default: false
+      build_only:
+        description: 仅构建真机 IPA，不运行测试
+        type: boolean
+        default: false
       gap_lab:
         description: 仅模拟器运行顶部留白对照实验
         type: boolean
@@ -25,7 +29,7 @@ on:
       - ".github/workflows/build.yml"
 
 concurrency:
-  group: build-${{ github.ref }}-${{ inputs.ios27 }}
+  group: build-${{ github.ref }}-${{ inputs.ios27 }}${{ inputs.build_only && '-ipa' || '' }}
   cancel-in-progress: true
 
 permissions:
@@ -44,6 +48,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: 测试 WebDAV 同步
+        if: ${{ !inputs.build_only }}
         run: ./scripts/test-sync.sh apache
 
       # 与 librime.yml 使用相同的键，编译过一次后两边都能复用。
@@ -69,7 +74,9 @@ jobs:
         if: steps.macos.outputs.cache-hit != 'true'
         run: ./scripts/build-librime.sh macosx
 
-      - name: 预编译万象词库并测试引擎
+      - name: 预编译万象词库
+        env:
+          BUILD_ONLY: ${{ inputs.build_only }}
         run: ./scripts/prepare-schema.sh
 
       - name: 生成工程
@@ -102,6 +109,7 @@ jobs:
           path: ${{ runner.temp }}/Rime.ipa
 
       - name: 在模拟器中用 Rime 键盘打字
+        if: ${{ !inputs.build_only }}
         run: |
           set -euo pipefail
           defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
@@ -148,7 +156,7 @@ jobs:
             -resultBundlePath "$RUNNER_TEMP/smoke.xcresult" | tee "$RUNNER_TEMP/smoke/xcodebuild.log" | grep -vE "Find the|Requesting snapshot|Checking existence" | tail -400
 
       - name: 导出冒烟测试截图
-        if: always()
+        if: always() && !inputs.build_only
         run: |
           mkdir -p "$RUNNER_TEMP/smoke"
           xcrun simctl spawn "$SMOKE_UDID" log show --last 45m --predicate 'subsystem == "dev.sor85.rime"' > "$RUNNER_TEMP/smoke/keyboard.log" || true
@@ -162,7 +170,7 @@ jobs:
           find ~/Library/Logs/DiagnosticReports -name '*.ips' -exec cp {} "$RUNNER_TEMP/smoke/" \; 2>/dev/null || true
 
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && !inputs.build_only
         with:
           name: smoke
           path: ${{ runner.temp }}/smoke

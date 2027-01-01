@@ -67,15 +67,14 @@ final class KeyboardViewController: UIInputViewController {
 
         keysView.onAction = { [weak self] in self?.perform($0) }
         keysView.onCursor = { [weak self] in self?.moveCursor($0) }
-        keysView.onCursorModeChange = { [weak self] in
-            self?.candidateBar.isHidden = $0
-            self?.pinyinBar.isHidden = $0
+        keysView.onCursorModeChange = { [weak self] active in
+            self?.candidateBar.isHidden = active
+            self?.pinyinBar.isHidden = active
+            if active { self?.playHaptic() }
         }
         keysView.onPress = { [weak self] _ in
             UIDevice.current.playInputClick()
-            guard let self, settings.haptics, hasFullAccess else { return }
-            haptics.impactOccurred()
-            haptics.prepare()
+            self?.playHaptic()
         }
         candidateBar.onSelect = { [weak self] in
             self?.lastPunctuation = nil
@@ -92,6 +91,12 @@ final class KeyboardViewController: UIInputViewController {
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(hostDidEnterBackground(_:)), name: .NSExtensionHostDidEnterBackground, object: nil)
         center.addObserver(self, selector: #selector(hostWillEnterForeground), name: .NSExtensionHostWillEnterForeground, object: nil)
+    }
+
+    private func playHaptic() {
+        guard settings.haptics, hasFullAccess else { return }
+        haptics.impactOccurred()
+        haptics.prepare()
     }
 
     override func viewWillAppear(_ animated: Bool) {
