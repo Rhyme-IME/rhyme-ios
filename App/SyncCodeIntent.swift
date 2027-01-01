@@ -32,7 +32,7 @@ struct SyncCodeIntent: AppIntent {
         guard let code = VerificationCode.find(in: message) else { return .result(value: nil) }
         let storage = Storage.current()
         guard let group = storage.group, let access = ClipboardAccess.load(group: group) else { throw Failure.disabled }
-        let log = ClipboardLog(url: storage.clipboardLog)
+        let log = EventLog(url: storage.clipboardLog)
         do {
             try await access.sync(clipboard: SystemClipboard(), stateURL: storage.clipboardState).send(code)
             log.add("手机 → 服务器：已上传短信验证码")

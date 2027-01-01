@@ -26,6 +26,7 @@ final class SyncService {
     var syncsClipboard: Bool {
         didSet {
             UserDefaults.standard.set(syncsClipboard, forKey: Self.clipboardKey)
+            log.add(syncsClipboard ? "打开剪贴板同步" : "关闭剪贴板同步")
             // 键盘只在弹出时读取账号，收起后新的开关才会生效。
             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
             updateClipboardAccess()
@@ -44,6 +45,7 @@ final class SyncService {
     var syncsSettings: Bool {
         didSet {
             UserDefaults.standard.set(syncsSettings, forKey: Self.settingsKey)
+            log.add(syncsSettings ? "打开万象设置同步" : "关闭万象设置同步")
             settingsError = nil
             if syncsSettings { Task { await syncSettings() } }
         }
@@ -93,7 +95,7 @@ final class SyncService {
         try PasswordStore.save(password)
     }
 
-    func clipboardLog() -> [ClipboardLog.Entry] { ClipboardLog(url: storage.clipboardLog).load() }
+    private var log: EventLog { EventLog(url: storage.syncLog) }
 
     func refreshClipboardReport() {
         clipboardReport = ClipboardReport.load(from: storage)
@@ -107,7 +109,7 @@ final class SyncService {
         }
         do {
             guard syncsClipboard, isConfigured else {
-                ClipboardLog(url: storage.clipboardLog).remove()
+                EventLog(url: storage.clipboardLog).remove()
                 return removeClipboardAccess(group)
             }
             let access = try ClipboardAccess(
@@ -141,6 +143,11 @@ final class SyncService {
         let task = UIApplication.shared.beginBackgroundTask(withName: "sync")
         defer { UIApplication.shared.endBackgroundTask(task) }
 
+        let log = log
+        log.trim()
+        log.add("开始同步")
+        let start = ContinuousClock.now
+        func elapsed() -> String { (ContinuousClock.now - start).formatted(.units(allowed: [.seconds], width: .narrow, fractionalPart: .show(length: 1))) }
         do {
             try saveConfiguration()
             let mirror = try mirror()
@@ -154,8 +161,10 @@ final class SyncService {
             if let name = try? await mirror.name() { deviceName = name }
             await syncSettings()
             status = .finished(.now, downloaded: downloaded.count, uploaded: uploaded.count)
+            log.add("同步完成：下载 \(downloaded.count) 个词库，上传 \(uploaded.count) 个词库，用时 \(elapsed())")
         } catch {
             status = .failed(error.localizedDescription)
+            log.add("同步失败：\(error.localizedDescription)，用时 \(elapsed())", isFailure: true)
         }
     }
 
@@ -179,6 +188,7 @@ final class SyncService {
                     for (key, value) in changes { settings.wanxiang.apply(value, for: key) }
                     try settings.save(to: storage)
                     settingsRevision += 1
+                    EventLog(url: storage.syncLog).add("已更新 \(changes.count) 项万象设置：\(changes.keys.sorted().joined(separator: "、"))")
                 }
             )
             // 同步期间可能更换了服务器，旧结果不再有效。
@@ -190,6 +200,7 @@ final class SyncService {
             settingsError = nil
         } catch {
             settingsError = error.localizedDescription
+            log.add("万象设置同步失败：\(error.localizedDescription)", isFailure: true)
         }
     }
 
@@ -202,8 +213,10 @@ final class SyncService {
         do {
             try saveConfiguration()
             deviceName = try await mirror().setName(name)
+            log.add("修改本机名称")
         } catch {
             renameError = error.localizedDescription
+            log.add("修改本机名称失败：\(error.localizedDescription)", isFailure: true)
         }
     }
 

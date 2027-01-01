@@ -29,6 +29,9 @@ struct Storage {
     var clipboardReport: URL { root.appending(component: "clipboard-report.json") }
     var clipboardLog: URL { root.appending(component: "clipboard-log.jsonl") }
 
+    var syncLog: URL { root.appending(component: "sync-log.jsonl") }
+    var keyboardLog: URL { root.appending(component: "keyboard-log.jsonl") }
+
     init(sharedSupport: URL, root: URL, isShared: Bool, group: String? = nil) {
         self.sharedSupport = sharedSupport
         self.root = root

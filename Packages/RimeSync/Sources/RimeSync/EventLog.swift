@@ -1,9 +1,9 @@
 import Foundation
 
-/// 剪贴板同步记录，用于排查偶尔没有同步的情况。只有时间、方向和结果，不包含内容、长度或摘要。
+/// 日志文件，用于排查偶尔出现的问题。只有时间、事件和原因，不包含按键、词库、密码，以及剪贴板的内容、长度或摘要。
 ///
 /// 键盘和主 App 会同时写入，所以每条占一行，只追加。
-public struct ClipboardLog: Sendable {
+public struct EventLog: Sendable {
     public struct Entry: Codable, Equatable, Sendable {
         public var date: Date
         public var text: String

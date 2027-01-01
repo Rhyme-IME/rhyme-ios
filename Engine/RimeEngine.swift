@@ -16,6 +16,7 @@ final class RimeEngine {
         case cannotStart
         case busy
         case schemaUnavailable(String)
+        case schemaNotLoaded(String)
         case deployFailed
         case syncFailed
         case restoreFailed(String)
@@ -25,6 +26,7 @@ final class RimeEngine {
             case .cannotStart: "输入引擎启动失败"
             case .busy: "词库正被其他进程使用"
             case .schemaUnavailable(let id): "输入方案不可用：\(id)"
+            case .schemaNotLoaded(let id): "输入方案没有载入：\(id)"
             case .deployFailed: "部署输入方案失败"
             case .syncFailed: "合并用户词库失败"
             case .restoreFailed(let name): "导入词库失败：\(name)"
@@ -43,6 +45,8 @@ final class RimeEngine {
     private var lock: Int32 = -1
     /// 拿不到锁时使用的临时目录，关闭时删除。
     private var temporaryDirectory: URL?
+    /// 正在使用临时目录，也就是没有拿到词库的锁。
+    var isTemporary: Bool { temporaryDirectory != nil }
     /// setup 会初始化日志，每个进程只能执行一次。
     nonisolated(unsafe) private static var didSetup = false
     /// 当前占用 librime 的实例。只在调用引擎的串行队列上访问。
@@ -98,6 +102,11 @@ final class RimeEngine {
             throw Failure.schemaUnavailable(schema)
         }
         defer { _ = api.pointee.config_close(&config) }
+        // 方案文件读不出来时 librime 仍返回成功，得到的是空方案，所有按键都不处理。
+        guard api.pointee.config_list_size(&config, "engine/processors") > 0 else {
+            close()
+            throw Failure.schemaNotLoaded(schema)
+        }
         for (path, isOn) in options.flags { _ = api.pointee.config_set_bool(&config, path, isOn ? 1 : 0) }
         for (path, value) in options.strings { _ = api.pointee.config_set_string(&config, path, value) }
         _ = api.pointee.config_set_string(&config, "translator/prism", prism.flatMap { hasPrism($0) ? $0 : nil } ?? schema)

@@ -252,6 +252,43 @@ func testSessionHandover() {
     new.stop()
 }
 
+/// 引擎显示已打开但方案是空的时，按键会全部变成字母。这时要报错，并在下次按键时自动恢复。
+func testEmptySchema() throws {
+    let user = work.appending(component: "empty")
+    let engine = RimeEngine(sharedDirectory: shared, userDirectory: user)
+    try engine.open(schema: "wanxiang")
+    engine.close()
+    // 用户目录中的方案优先于内置的，放一份空文件来模拟读不出方案。
+    let broken = user.appending(components: "build", "wanxiang.schema.yaml")
+    try Data().write(to: broken)
+    do {
+        try engine.open(schema: "wanxiang")
+        check("空方案应报错", false)
+    } catch { check("空方案应报错", !engine.isOpen, "\(error)") }
+
+    let session = InputSession(storage: Storage(sharedSupport: shared, root: work.appending(component: "recover"), isShared: true))
+    let build = work.appending(components: "recover", "Rime", "build")
+    try FileManager.default.createDirectory(at: build, withIntermediateDirectories: true)
+    try Data().write(to: build.appending(component: "wanxiang.schema.yaml"))
+    var last = InputSession.Update(), letters = "", failures = 0
+    session.onUpdate = {
+        last = $0
+        if case .insert(let text) = $0.fallback { letters += text }
+    }
+    session.onFailure = { _ in failures += 1 }
+    func wait(_ done: () -> Bool) {
+        let deadline = Date().addingTimeInterval(20)
+        while !done(), Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+    }
+    session.start(KeyboardSettings())
+    wait { failures > 0 }
+    try FileManager.default.removeItem(at: build.appending(component: "wanxiang.schema.yaml"))
+    for key in "nihao" { session.send(key) }
+    wait { last.state.preedit == "ni hao" || letters.count == 5 }
+    check("引擎启动失败后按键时自动恢复", last.candidates.first == "你好" && letters.isEmpty, "\(last.candidates.first ?? "无") \(letters)")
+    session.stop()
+}
+
 /// 词库被其他进程占用时仍能打字，且不能动到原来的词库。
 func testBusyDictionary() throws {
     let user = work.appending(component: "busy")
@@ -460,6 +497,7 @@ do {
         try testHandover()
         try testPrediction()
         testSessionHandover()
+        try testEmptySchema()
         try testBusyDictionary()
         testTrackpad()
         try testOptions()

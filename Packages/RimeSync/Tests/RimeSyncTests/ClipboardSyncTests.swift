@@ -173,7 +173,7 @@ struct ClipboardSyncTests {
 
     @Test func 记录文件按时间倒序读取并限制大小() throws {
         let url = FileManager.default.temporaryDirectory.appending(component: UUID().uuidString)
-        let log = ClipboardLog(url: url)
+        let log = EventLog(url: url)
         #expect(log.load().isEmpty)
         for index in 0..<2000 { log.add("第 \(index) 条") }
         log.trim()

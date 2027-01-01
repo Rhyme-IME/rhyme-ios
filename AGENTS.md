@@ -27,6 +27,9 @@ IPA 由 `.github/workflows/build.yml` 构建。推送会取消同一分支上正
 
 - librime 是进程级单例，只能在一个串行队列上调用；打开期间持有用户词库的文件锁。扩展挂起前必须关闭引擎，否则进程会被系统终止。
 - 新旧两个键盘控制器会短暂同时存在，所有 `InputSession` 共用一个队列，`RimeEngine` 打开时先关闭另一个实例。切换 App 时旧键盘可能抢走引擎，所以 `InputSession` 处理按键前要确认引擎仍归自己，否则按键会直接上屏字母。
+- librime 读不出方案文件（例如文件描述符不足）时仍返回成功，得到的是空方案，所有按键都会直接上屏字母。`RimeEngine.open` 因此检查 `engine/processors`；`InputSession.send` 发现字母键没有被处理时会重新打开引擎并重试一次。
+- 日志由 `EventLog` 写入，`LogView` 合并显示：`keyboard-log.jsonl`（键盘引擎）、`sync-log.jsonl`（词库和设置同步）、`clipboard-log.jsonl`（剪贴板）。
+- 键盘日志由键盘写入，只有引擎启动和故障的时间与原因，不能写入按键或输入内容。
 - 打开 librime 前必须先拿到词库目录的进程锁（`RimeEngine.acquireLock`）。librime 会把被其他进程占用的词库当成损坏，改名为 `.old` 后新建空库，个人词频会丢失。
 - 静态库必须用 `-force_load` 链接。lua、octagram 插件靠静态构造函数注册，普通链接会丢掉它们且不报错。
 - 传给 librime 的路径必须是绝对路径，万象的 Lua 脚本会直接拼接。
@@ -49,7 +52,7 @@ IPA 由 `.github/workflows/build.yml` 构建。推送会取消同一分支上正
 - 键盘扩展只有剪贴板同步会联网。账号经 `ClipboardAccess` 放进以 App Group 命名的钥匙串分组，只在用户打开开关时存在，关闭后立即删除；不要写进共享容器的文件，也不要用于其他功能。
 - 剪贴板只有 `<同步目录>/clipboard.txt` 一个文件，是“只写本机设备目录”的唯一例外。规则与 rime-webdav 的 `internal/mirror/clipboard.go` 一致，修改时两边都要检查。状态文件和日志只能记录摘要，不能记录原文。实时送达依靠 rime-webdav 的长轮询（`Prefer: wait=秒数`），其他服务器没有返回 `Preference-Applied` 时按间隔检查。
 - 短信验证码由快捷指令交给 `SyncCodeIntent`，在后台的主 App 进程中运行。后台不能读写 `UIPasteboard`，所以只上传，不改动 `clipboard-state.json`。识别规则在 `VerificationCode`，调整时把出错的短信改写后加进 `VerificationCodeTests`，不要提交真实验证码。
-- 剪贴板同步记录由 `ClipboardLog` 写入 `clipboard-log.jsonl`，键盘和主 App 都会追加。只写时间、方向和结果，连内容长度也不写。引擎测试编译 `Shared/` 时没有 `RimeSync` 模块，依赖它的代码不要放进 `Shared/`。
+- 剪贴板同步记录由 `EventLog` 写入 `clipboard-log.jsonl`，键盘和主 App 都会追加。只写时间、方向和结果，连内容长度也不写。引擎测试编译 `Shared/` 时没有 `RimeSync` 模块，依赖它的代码不要放进 `Shared/`。
 - 读取 `UIPasteboard` 的内容可能弹出系统询问并阻塞，不能放在主线程；先比较 `changeCount`，没有变化就不读取。
 - 依赖版本以提交号或 SHA-256 锁定在脚本里；升级内置组件时同步更新 `Resources/THIRD_PARTY_NOTICES.txt`。
 

@@ -13,6 +13,8 @@ final class InputSession {
     }
 
     struct Update {
+        /// 引擎是否可用，恢复后用来收起错误提示。
+        var isReady = false
         var commit: String?
         var fallback = Fallback.none
         var state = RimeState()
@@ -33,6 +35,8 @@ final class InputSession {
 
     var onUpdate: (Update) -> Void = { _ in }
     var onFailure: (Error) -> Void = { _ in }
+    /// 引擎启动和故障的记录，在队列上调用。不能包含按键和输入内容。
+    var onEvent: (_ text: String, _ isFailure: Bool) -> Void = { _, _ in }
 
     /// 新旧两个键盘控制器会短暂同时存在，必须共用一个队列，否则会并发调用 librime 而崩溃。
     private static let queue = DispatchQueue(label: "rime.input", qos: .userInteractive)
@@ -64,10 +68,14 @@ final class InputSession {
 
     private func open() -> Bool {
         guard let settings else { return false }
+        let start = ContinuousClock.now
         do {
             try engine.open(schema: settings.layout.schema, options: settings.wanxiang)
+            let time = (ContinuousClock.now - start).formatted(.units(allowed: [.milliseconds], width: .narrow))
+            onEvent("引擎已启动，用时 \(time)" + (engine.isTemporary ? "，词库被占用，暂不使用个人词频" : ""), engine.isTemporary)
             return true
         } catch {
+            onEvent("引擎启动失败：\(error.localizedDescription)", true)
             DispatchQueue.main.async { self.onFailure(error) }
             return false
         }
@@ -101,9 +109,23 @@ final class InputSession {
                let digits = NinePinyin.revertingLetters(input: engine.input, preedit: engine.state.preedit) {
                 engine.input = digits
             }
-            let handled = engine.process(key: key)
+            var handled = engine.process(key: key)
+            if !handled, engine.isOpen, isLetter(key) {
+                // 正常的引擎不会拒绝字母。拒绝说明它已经失效，重新打开后再试一次，不让字母直接上屏。
+                // 引擎没有打开时，上面的 reclaim 刚试过，留到下次按键再试。
+                onEvent("引擎没有处理字母键，重新启动", true)
+                engine.close()
+                handled = open() && engine.process(key: key)
+                onEvent(handled ? "重新启动后恢复" : "重新启动后仍不能输入中文", !handled)
+            }
             publish(fallback: handled ? .none : fallback)
         }
+    }
+
+    /// 9 键的拼音键是数字。
+    private func isLetter(_ key: Int32) -> Bool {
+        guard let scalar = UnicodeScalar(UInt32(bitPattern: key)) else { return false }
+        return isNine ? ("2"..."9").contains(scalar) : ("a"..."z").contains(scalar) || ("A"..."Z").contains(scalar)
     }
 
     func send(_ character: Character) {
@@ -172,7 +194,7 @@ final class InputSession {
     }
 
     private func publish(fallback: Fallback = .none) {
-        var update = Update(commit: engine.takeCommit(), fallback: fallback, state: engine.state)
+        var update = Update(isReady: engine.isOpen, commit: engine.takeCommit(), fallback: fallback, state: engine.state)
         update.candidates = update.state.isComposing ? engine.candidates(limit: Self.initialCandidates) : idleCandidates()
         if isNine, update.state.isComposing {
             update.pinyin = NinePinyin.choices(input: engine.input, preedit: update.state.preedit)

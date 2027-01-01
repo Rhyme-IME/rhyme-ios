@@ -226,9 +226,13 @@ final class KeyboardViewController: UIInputViewController {
             apply(update)
         }
         session.onFailure = { [weak self] in self?.message.text = $0.localizedDescription }
+        // 两种记录的格式相同。记录只在本机，不参与同步。
+        let log = EventLog(url: storage.keyboardLog)
+        session.onEvent = { log.add($0, isFailure: $1) }
         self.session = session
         haptics = settings.haptics ? KeyHaptics(level: settings.hapticLevel, view: view) : nil
         haptics?.prepare()
+        log.trim()
         session.start(settings)
         relayout()
         if hasFullAccess { syncClipboard(storage) }
@@ -247,7 +251,7 @@ final class KeyboardViewController: UIInputViewController {
         let task = Task.detached(priority: .utility) {
             await previous?.value
             guard !Task.isCancelled, let access = ClipboardAccess.load(group: group) else { return }
-            let log = ClipboardLog(url: storage.clipboardLog)
+            let log = EventLog(url: storage.clipboardLog)
             log.trim()
             log.add("键盘弹出，开始同步")
             await access.sync(clipboard: SystemClipboard(), stateURL: storage.clipboardState, log: { log.add($0) }).watch { error in
@@ -312,6 +316,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func apply(_ update: InputSession.Update) {
+        if update.isReady { message.text = nil }
         // 有组字内容时，insertText 会直接替换它。
         if let commit = update.commit, !commit.isEmpty {
             textDocumentProxy.insertText(commit)
