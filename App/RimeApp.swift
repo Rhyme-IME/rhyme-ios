@@ -211,6 +211,22 @@ struct SyncView: View {
             } footer: {
                 Text("Rime 键盘弹出期间，实时上传本机新复制的文字，并取回其他设备最新复制的文字，取回后可直接粘贴。键盘收起后停止。实时取回需要新版 rime-webdav 服务端，连接其他 WebDAV 服务时每 5 秒检查一次。需要打开“允许完全访问”。系统询问是否允许粘贴时，需要选择允许；可在系统设置的 Rime 页面中把“从其他 App 粘贴”改为“允许”。\n\n服务器上只保留最新一条，以明文存放。复制的密码和验证码也可能被上传。打开后，键盘会保存服务器账号并连接该服务器；关闭后，键盘中的账号随即删除，服务器上的最后一条仍然保留。")
             }
+
+            if sync.syncsClipboard {
+                Section {
+                    Link("下载快捷指令", destination: SyncCodeIntent.shortcut)
+                    if let bundle = Bundle.main.bundleIdentifier, bundle != SyncCodeIntent.declaredBundle {
+                        LabeledContent("当前包名", value: bundle)
+                            .textSelection(.enabled)
+                        Text("重新签名时包名已改变，下载的快捷指令可能找不到 Rime。需要在快捷指令中删除原动作，重新添加 Rime 的“同步短信验证码”，并把“短信”设为“快捷指令输入”。")
+                            .foregroundStyle(.red)
+                    }
+                } header: {
+                    Text("短信验证码")
+                } footer: {
+                    Text("收到短信时取出验证码并上传，其他设备可直接粘贴，不需要弹出键盘。下载后打开文件，添加到“快捷指令”即可，触发条件已包含在内，需要 iOS 27。添加后在快捷指令中确认自动化已打开、“运行前确认”已关闭，并在隐私设置中允许锁定时运行。\n\n没有找到验证码的短信不会上传。手机重启后需要先解锁一次。")
+                }
+            }
         }
         .onAppear { sync.refreshClipboardReport() }
         .onChange(of: scenePhase) { _, phase in

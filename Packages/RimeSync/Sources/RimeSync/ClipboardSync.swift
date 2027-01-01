@@ -59,6 +59,21 @@ public struct ClipboardSync: Sendable {
         return try await step(wait: nil, copied: &copied).outcome
     }
 
+    /// 直接上传一段文字，不读取本机剪贴板，也不改变同步状态。
+    ///
+    /// 手机刚被短信唤醒时网络可能还没有恢复，连接失败会重试。系统只给快捷指令的动作约 30 秒，所以不能一直重试。
+    public func send(_ text: String) async throws {
+        guard let data = Self.encode(text) else { return }
+        let began = ContinuousClock.now
+        while true {
+            do {
+                return try await upload(data)
+            } catch let error as URLError where error.code != .cancelled && began.duration(to: .now) < .seconds(12) {
+                try await Task.sleep(for: .seconds(2))
+            }
+        }
+    }
+
     /// 持续同步，直到任务取消。
     ///
     /// 服务器支持等待时，其他设备一上传就能收到；不支持时每隔 `retry` 检查一次。

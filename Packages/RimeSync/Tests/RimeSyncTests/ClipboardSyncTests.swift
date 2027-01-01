@@ -137,6 +137,15 @@ struct ClipboardSyncTests {
         #expect(phone.clipboard.text == "新")
     }
 
+    @Test func 直接上传不读取本机剪贴板() async throws {
+        let phone = try Device(remote: remote), pc = try Device(remote: remote)
+        phone.clipboard.copy("手机上的内容")
+        try await phone.sync.send("123456")
+        #expect(phone.clipboard.reads == 0)
+        #expect(try await pc.sync.run() == .downloaded)
+        #expect(pc.clipboard.text == "123456")
+    }
+
     @Test func 剪贴板文件不影响词库同步() async throws {
         let phone = try Device(remote: remote)
         phone.clipboard.copy("内容")
