@@ -170,7 +170,7 @@ final class SmokeTests: XCTestCase {
         element(app, "拼音 26 键").tap()
         element(app, "trial").tap()
         switchToRime(app)
-        for variant in ["off-switch", "on-switch", "off-swipe", "on-swipe", "manual"] {
+        for variant in ["on-swipe", "on-home", "off-swipe", "off-home", "manual", "on-switch"] {
             mode = variant
             app.terminate()
             app.launchEnvironment["GAP_MODE"] = mode
@@ -188,10 +188,13 @@ final class SmokeTests: XCTestCase {
                 let left = app.state != .runningForeground
                 print("GAP_SWIPE \(mode) left=\(left)")
                 guard left else { record(app, mode + "-not-switched"); XCTFail("系统未接受底边上滑"); continue }
-            } else {
+            } else if mode == "on-switch" {
                 let other = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
-                other.activate()
+                other.launch()
                 XCTAssertTrue(other.wait(for: .runningForeground, timeout: 10))
+                settle()
+            } else {
+                XCUIDevice.shared.press(.home)
                 settle()
             }
             app.activate()
