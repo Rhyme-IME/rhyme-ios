@@ -3,6 +3,7 @@ import SwiftUI
 /// 万象方案的个性化设置。只在一种布局下有效的选项，在另一种布局下不显示，已保存的值不变。
 struct WanxiangView: View {
     @Binding var settings: KeyboardSettings
+    let storage: Storage
     @Environment(ModelStore.self) private var model
     @Environment(SyncService.self) private var sync
     @State private var isConfirmingReset = false
@@ -46,6 +47,7 @@ struct WanxiangView: View {
 
             Section {
                 Toggle(isOn: $settings.wanxiang.ranksByModel) { label("语言模型调频", WanxiangOptions.SyncKey.model) }
+                NavigationLink("语言模型") { ModelView() }
             } footer: {
                 Text(model.isEnabled
                     ? "根据上一个词调整候选，例如“吃”之后输入 fan，首选为“饭”。"
@@ -96,6 +98,10 @@ struct WanxiangView: View {
             }
 
             Section {
+                NavigationLink("插件") { PluginsView(settings: $settings, plugins: Plugin.load(from: storage.plugins)) }
+            }
+
+            Section {
                 Button("恢复默认设置", role: .destructive) { isConfirmingReset = true }
                     .disabled(settings.wanxiang == WanxiangOptions())
                     .confirmationDialog("恢复万象的默认设置", isPresented: $isConfirmingReset, titleVisibility: .visible) {
@@ -104,7 +110,7 @@ struct WanxiangView: View {
             } footer: {
                 VStack(alignment: .leading, spacing: 8) {
                     if !sync.isConfigured || !sync.syncsSettings {
-                        Text("在“WebDAV 同步”中打开“同步万象设置”后，可与电脑共用。")
+                        Text("在“同步设置”中打开“同步万象设置”后，可与电脑共用。")
                     } else {
                         Text("带有 \(Image(systemName: SyncLabel.symbol)) 标记的选项已与电脑同步。")
                     }

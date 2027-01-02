@@ -14,7 +14,7 @@ struct SyncCodeIntent: AppIntent {
     enum Failure: Error, CustomLocalizedStringResourceConvertible {
         case disabled
 
-        var localizedStringResource: LocalizedStringResource { "需要先在“韵”的“WebDAV 同步”中打开“同步剪贴板”" }
+        var localizedStringResource: LocalizedStringResource { "需要先在“韵”的“同步设置”中打开“同步剪贴板”" }
     }
 
     static let title: LocalizedStringResource = "同步短信验证码"

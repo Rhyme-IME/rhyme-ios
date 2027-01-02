@@ -193,7 +193,7 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(app.buttons["打开系统设置"].waitForExistence(timeout: 20), "App 没有启动")
         try enableKeyboard(from: app)
         element(app, "拼音 26 键").tap()
-        open("万象设置", in: app)
+        openTab("万象设置", in: app)
         turnOn("表情候选", in: app)
         open("模糊音", in: app)
         turnOn("z / zh", in: app)
@@ -201,8 +201,6 @@ final class SmokeTests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
         settle()
         record(app, "options")
-        app.navigationBars.buttons.firstMatch.tap()
-        settle()
 
         app.terminate()
         app.launch()
@@ -218,9 +216,9 @@ final class SmokeTests: XCTestCase {
 
         app.terminate()
         app.launch()
-        open("万象设置", in: app)
+        openTab("万象设置", in: app)
         let reset = app.buttons["恢复默认设置"]
-        for _ in 0..<6 where !(reset.exists && reset.isHittable) { scrollDown(app) }
+        for _ in 0..<8 where !(reset.exists && reset.isHittable) { scrollDown(app) }
         settle()
         reset.firstMatch.tap()
         settle()
@@ -243,6 +241,14 @@ final class SmokeTests: XCTestCase {
         for _ in 0..<6 where !(link.exists && link.isHittable) { scrollDown(app) }
         settle()
         link.tap()
+        XCTAssertTrue(app.navigationBars[name].waitForExistence(timeout: 10), "没有打开“\(name)”")
+    }
+
+    /// 键盘弹出时会盖住标签栏，要先收起。
+    private func openTab(_ name: String, in app: XCUIApplication) {
+        let tab = app.tabBars.buttons[name]
+        XCTAssertTrue(tab.waitForExistence(timeout: 20), "找不到标签“\(name)”")
+        tab.tap()
         XCTAssertTrue(app.navigationBars[name].waitForExistence(timeout: 10), "没有打开“\(name)”")
     }
 
@@ -307,7 +313,7 @@ final class SmokeTests: XCTestCase {
         let app = XCUIApplication()
         // 用启动参数带入同步设置，避免经过键盘输入。端口 1 上没有服务，连接会立即失败。
         launch(app, server: "http://127.0.0.1:1")
-        open("WebDAV 同步", in: app)
+        openTab("同步设置", in: app)
         let rename = app.buttons["修改本机名称"]
         XCTAssertTrue(rename.waitForExistence(timeout: 10), "找不到“修改本机名称”")
         // 启动时会自动同步，结束后才能修改名称。
@@ -327,11 +333,11 @@ final class SmokeTests: XCTestCase {
 
         app.terminate()
         launch(app, server: "")
-        open("WebDAV 同步", in: app)
+        openTab("同步设置", in: app)
         XCTAssertTrue(rename.waitForExistence(timeout: 10), "找不到“修改本机名称”")
         XCTAssertFalse(rename.isEnabled, "没有设置服务器时不应能修改名称")
         // 离开页面时会保存设置，恢复成没有服务器的状态，不影响其他用例。
-        app.navigationBars.buttons.firstMatch.tap()
+        openTab("基础设置", in: app)
         settle()
     }
 
@@ -341,35 +347,19 @@ final class SmokeTests: XCTestCase {
         app.launch()
     }
 
-    private func openNextPageAndReturn(_ app: XCUIApplication) {
-        let link = app.buttons["开源许可"]
-        for _ in 0..<5 where !(link.exists && link.isHittable) { scrollDown(app) }
-        let back = app.navigationBars.buttons.firstMatch
-        // 列表回弹时，链接可能只露出一条边，点在屏幕底边不会打开页面，所以停稳后再点，没打开就重试。
-        for _ in 0..<3 where !back.exists {
-            settle()
-            link.tap()
-            _ = back.waitForExistence(timeout: 5)
-        }
-        settle()
-        back.tap()
-        settle()
-    }
-
     /// iOS 27 有时读不到扩展里的按键，所以用系统画的地球键判断键盘是否显示。
     private func isKeyboardShown(_ app: XCUIApplication) -> Bool {
         let globe = self.globe(app)
         return globe.exists && globe.frame.minY < app.frame.maxY
     }
 
-    /// 真正收起键盘。输入框滚出屏幕后再离开页面，返回时系统不会恢复焦点。
+    /// 点按输入框以外的位置收起键盘。
     private func dismissKeyboard(_ app: XCUIApplication) {
         for _ in 0..<3 where isKeyboardShown(app) {
-            for _ in 0..<5 { scrollDown(app) }
-            openNextPageAndReturn(app)
+            app.staticTexts["启用键盘"].firstMatch.tap()
+            settle()
         }
         XCTAssertFalse(isKeyboardShown(app), "键盘没有收起")
-        for _ in 0..<5 where !element(app, "trial").isHittable { app.swipeDown(velocity: .slow) }
     }
 
     /// 系统键盘底板是键盘窗口里最靠上的满宽视图，从它的顶边量到第一行按键。

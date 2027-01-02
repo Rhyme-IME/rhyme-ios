@@ -17,32 +17,55 @@ struct RimeApp: App {
 
     var body: some Scene {
         WindowGroup {
-            NavigationStack {
-                SettingsView(storage: storage)
-            }
-            .dismissesKeyboardOnTap()
-            .environment(sync)
-            .environment(model)
-            .task {
-                if sync.isConfigured { await sync.sync() }
-            }
+            RootView(storage: storage)
+                .dismissesKeyboardOnTap()
+                .environment(sync)
+                .environment(model)
+                .task {
+                    if sync.isConfigured { await sync.sync() }
+                }
         }
     }
 }
 
-struct SettingsView: View {
+/// 底部标签栏。“基础设置”和“万象设置”改的是同一个文件，所以设置由这里统一持有和保存。
+struct RootView: View {
     let storage: Storage
     @Environment(SyncService.self) private var sync
-    @Environment(\.openURL) private var openURL
     @State private var settings: KeyboardSettings
-    @State private var trial = ""
-    /// 试震时要持有到震动结束。
-    @State private var haptics: KeyHaptics?
 
     init(storage: Storage) {
         self.storage = storage
         _settings = State(initialValue: KeyboardSettings.load(from: storage))
     }
+
+    var body: some View {
+        TabView {
+            Tab("基础设置", systemImage: "keyboard") {
+                NavigationStack { BasicView(settings: $settings, storage: storage) }
+            }
+            Tab("同步设置", systemImage: "arrow.triangle.2.circlepath") {
+                NavigationStack { SyncView() }
+            }
+            Tab("万象设置", systemImage: "character.book.closed") {
+                NavigationStack { WanxiangView(settings: $settings, storage: storage) }
+            }
+            Tab("关于", systemImage: "info.circle") {
+                NavigationStack { AboutView(storage: storage) }
+            }
+        }
+        .onChange(of: settings) { _, new in try? new.save(to: storage) }
+        .onChange(of: sync.settingsRevision) { settings = KeyboardSettings.load(from: storage) }
+    }
+}
+
+struct BasicView: View {
+    @Binding var settings: KeyboardSettings
+    let storage: Storage
+    @Environment(\.openURL) private var openURL
+    @State private var trial = ""
+    /// 试震时要持有到震动结束。
+    @State private var haptics: KeyHaptics?
 
     var body: some View {
         Form {
@@ -95,35 +118,14 @@ struct SettingsView: View {
             }
 
             Section {
-                NavigationLink("万象设置") { WanxiangView(settings: $settings) }
-                NavigationLink("插件") { PluginsView(settings: $settings, plugins: Plugin.load(from: storage.plugins)) }
-            }
-
-            Section("词库与模型") {
-                NavigationLink {
-                    SyncView()
-                } label: {
-                    LabeledContent("WebDAV 同步", value: sync.isConfigured ? "已设置" : "未设置")
-                }
-                NavigationLink("语言模型") { ModelView() }
-            }
-
-            Section {
                 Toggle("切换 App 时自动收起键盘", isOn: $settings.dismissOnAppSwitch)
             } header: {
                 Text("实验功能")
             } footer: {
                 Text("减少切换 App 后键盘顶部多出的留白，不保证完全消除。取消切换或打开控制中心时，键盘也可能收起。")
             }
-
-            Section {
-                NavigationLink("日志") { LogView(storage: storage) }
-                NavigationLink("开源许可") { NoticesView() }
-            }
         }
-        .navigationTitle("韵")
-        .onChange(of: settings) { _, new in try? new.save(to: storage) }
-        .onChange(of: sync.settingsRevision) { settings = KeyboardSettings.load(from: storage) }
+        .navigationTitle("基础设置")
     }
 
     private var hapticLevel: Binding<Double> {
@@ -138,6 +140,22 @@ struct SettingsView: View {
             haptics.play()
             self.haptics = haptics
         }
+    }
+}
+
+struct AboutView: View {
+    let storage: Storage
+    private let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+
+    var body: some View {
+        Form {
+            Section { LabeledContent("版本", value: version) }
+            Section {
+                NavigationLink("日志") { LogView(storage: storage) }
+                NavigationLink("开源许可") { NoticesView() }
+            }
+        }
+        .navigationTitle("关于")
     }
 }
 
@@ -174,7 +192,7 @@ struct SyncView: View {
                 SecureField("密码", text: $sync.password)
                     .textContentType(.password)
             } header: {
-                Text("服务器")
+                Text("WebDAV 服务器")
             } footer: {
                 if sync.configuration.isPlainHTTP {
                     Text("HTTP 连接不加密，账号和词库以明文传输，只适合可信的局域网。")
@@ -274,12 +292,17 @@ struct SyncView: View {
         }
         .onAppear { sync.refreshClipboardReport() }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { sync.refreshClipboardReport() }
+            switch phase {
+            case .active: sync.refreshClipboardReport()
+            // 填完后直接回到桌面时不会触发 onDisappear。
+            case .background: try? sync.saveConfiguration()
+            default: break
+            }
         }
         .autocorrectionDisabled()
         .textInputAutocapitalization(.never)
         .disabled(sync.isRunning || sync.isRenaming)
-        .navigationTitle("WebDAV 同步")
+        .navigationTitle("同步设置")
         .alert("修改本机名称", isPresented: $isRenaming) {
             TextField(sync.configuration.deviceID, text: $newName)
             Button("取消", role: .cancel) {}
