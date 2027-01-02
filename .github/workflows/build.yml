@@ -22,6 +22,7 @@ on:
       - "Engine/**"
       - "Keyboard/**"
       - "Packages/**"
+      - "Plugins/**"
       - "Shared/**"
       - "UITests/**"
       - "scripts/**"
@@ -47,6 +48,8 @@ jobs:
       SMOKE_RUNTIME: com.apple.CoreSimulator.SimRuntime.${{ inputs.ios27 && 'iOS-27-2' || 'iOS-26-5' }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true
 
       - name: 测试 WebDAV 同步
         if: ${{ !inputs.build_only }}

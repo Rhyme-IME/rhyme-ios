@@ -26,6 +26,8 @@ struct KeyboardSettings: Codable, Equatable {
     var dismissOnAppSwitch = false
 
     var wanxiang = WanxiangOptions()
+    /// 以插件的 id 为键，只保存在本机。
+    var plugins: [String: PluginSettings] = [:]
 
     static func load(from storage: Storage) -> KeyboardSettings {
         guard let data = try? Data(contentsOf: url(storage)) else { return KeyboardSettings() }

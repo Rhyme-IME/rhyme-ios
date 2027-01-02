@@ -27,6 +27,13 @@ unzip -q "$archive" -d "$shared"
 rm -rf "$shared/custom" "$shared/AGENTS.md" "$shared/weasel.yaml"
 # 补丁对不上时会报错，升级万象后需要重新核对。
 patch -s -f -p1 -d "$shared" < "$root/scripts/user_predict.patch"
+# 插件与 Mac、Windows 共用。同时修改插件时，用环境变量 RHYME_SMART_ENGLISH 指向本机的仓库。
+plugin=${RHYME_SMART_ENGLISH:-$root/Plugins/smart-english}
+[ -f "$plugin/plugin.json" ] || git -C "$root" submodule update --init --depth 1 Plugins/smart-english
+[ -f "$plugin/plugin.json" ] || { echo "缺少插件 rhyme-smart-english" >&2; exit 1; }
+mkdir -p "$shared/plugins/smart_english"
+cp "$plugin/plugin.json" "$shared/plugins/smart_english/"
+cp "$plugin"/lua/*.lua "$shared/lua/"
 cat > "$shared/default.custom.yaml" <<'YAML'
 patch:
   schema_list:

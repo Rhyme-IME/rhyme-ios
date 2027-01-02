@@ -8,6 +8,7 @@ iOS 输入法，使用 Rime 引擎：主 App 负责设置和 WebDAV 同步，键
 - `Keyboard/`：键盘扩展（UIKit）。`KeyboardLayout` 只做纯计算，`KeysView` 处理触控。
 - `Engine/`：librime 的 Swift 封装，`Engine/Tests` 在 macOS 上用真实方案运行。
 - `Shared/`：两个目标共用的路径和设置。
+- 插件：代码在 rhyme-smart-english 仓库，子模块为 `Plugins/smart-english`，由 `scripts/prepare-schema.sh` 放进 `SharedSupport`。同时修改插件时，用环境变量 `RHYME_SMART_ENGLISH=<插件仓库>` 代替子模块。
 - `Packages/RimeSync/`：WebDAV 客户端、快照搬运、万象设置和剪贴板同步，不依赖 librime。
 - `Reference/`：采集系统原生键盘截图和坐标的独立工程，不随产品发布。
 - `docs/`：暂未实现的方案。`clipboard-background-sync.md` 记录不弹出键盘也能同步剪贴板的做法和待查明的现象。
@@ -26,7 +27,7 @@ IPA 由 `.github/workflows/build.yml` 构建。推送会取消同一分支上正
 ## 约定
 
 - 名称：“韵”（英文 Rhyme）指输入法本身，“万象”只指输入方案和词库，Rime 只指引擎。包名 `dev.sor85.rime`、App Group、数据目录、同步目录 `Rime/sync` 以及代码中的类型名保留旧名称：改动包名或 App Group 后，系统会当成另一个应用，读不到原有的词库和设置。
-- rhyme-mac 把本仓库作为子模块，直接编译 `Shared/WanxiangOptions.swift` 和 `Packages/RimeSync/Sources/RimeSync/` 中的部分文件。修改这些文件的路径或类型名之前，要先确认 Mac 端同步修改。
+- rhyme-mac 把本仓库作为子模块，直接编译 `Shared/WanxiangOptions.swift`、`Shared/Plugin.swift` 和 `Packages/RimeSync/Sources/RimeSync/` 中的部分文件。修改这些文件的路径或类型名之前，要先确认 Mac 端同步修改。
 - librime 是进程级单例，只能在一个串行队列上调用；打开期间持有用户词库的文件锁。扩展挂起前必须关闭引擎，否则进程会被系统终止。
 - 新旧两个键盘控制器会短暂同时存在，所有 `InputSession` 共用一个队列，`RimeEngine` 打开时先关闭另一个实例。切换 App 时旧键盘可能抢走引擎，所以 `InputSession` 处理按键前要确认引擎仍归自己，否则按键会直接上屏字母。
 - librime 读不出方案文件（例如文件描述符不足）时仍返回成功，得到的是空方案，所有按键都会直接上屏字母。`RimeEngine.open` 因此检查 `engine/processors`；`InputSession.send` 发现字母键没有被处理时会重新打开引擎并重试一次。
@@ -37,6 +38,7 @@ IPA 由 `.github/workflows/build.yml` 构建。推送会取消同一分支上正
 - 传给 librime 的路径必须是绝对路径，万象的 Lua 脚本会直接拼接。
 - App Group 组名在运行时由 `Storage` 读取，侧载工具会改写它，不要直接使用声明值。
 - 万象的个性化选项集中在 `Shared/WanxiangOptions.swift`，由 `RimeEngine.open` 应用：运行时开关用 `set_option`，写在方案里的配置在载入方案前改内存副本，都不需要重新部署。新增选项前先用真实引擎确认它在手机键盘上有效果，并在 `Engine/Tests` 的 `testOptions` 中验证。
+- 插件由 `Shared/Plugin.swift` 按清单在内存里注册，不需要重新部署。librime 会缓存正在使用的配置，注册前必须检查是否已经注册过。插件设置只保存在本机，不参与同步。
 - 与电脑共用的万象设置由 `WanxiangOptions.syncValues` 和 `apply` 转换，名称和取值与 rhyme-webdav 的 `internal/settings/config.go` 一致；合并规则在 `SettingsSync`，与 `internal/settings/settings.go` 一致。修改时两边都要检查。新增选项时，只有电脑上也有同样效果的才加入。
 - 万象设置同步的开关是 `SyncService.syncsSettings`，默认关闭，关闭时不联网读写设置，也不显示同步标记。
 - 设置逐项带修改时间。时间为 0 是从未修改过的初始值，不能上传，也不显示同步标记。

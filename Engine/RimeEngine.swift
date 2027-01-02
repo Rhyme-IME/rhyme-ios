@@ -39,6 +39,7 @@ final class RimeEngine {
     private let api = rime_get_api()!
     private let sharedDirectory: URL
     private let userDirectory: URL
+    private lazy var plugins = Plugin.load(from: sharedDirectory.appending(component: "plugins"))
     private var session: RimeSessionId = 0
     /// 词库目录的进程锁。librime 打不开被占用的词库时会当成损坏，改名后新建空库，个人词频随之丢失，
     /// 所以必须先拿到这个锁才能让它打开词库。
@@ -64,7 +65,7 @@ final class RimeEngine {
 
     var isOpen: Bool { session != 0 }
 
-    func open(schema: String, options: WanxiangOptions = WanxiangOptions()) throws {
+    func open(schema: String, options: WanxiangOptions = WanxiangOptions(), plugins settings: [String: PluginSettings] = [:]) throws {
         // 方案不存在时 librime 仍会返回成功，并把它报告为当前方案，所以要先检查编译产物。
         guard isDeployed(schema) else {
             close()
@@ -109,12 +110,14 @@ final class RimeEngine {
         }
         for (path, isOn) in options.flags { _ = api.pointee.config_set_bool(&config, path, isOn ? 1 : 0) }
         for (path, value) in options.strings { _ = api.pointee.config_set_string(&config, path, value) }
+        plugins.apply(settings, schema: schema, to: &config, api: api)
         _ = api.pointee.config_set_string(&config, "translator/prism", prism.flatMap { hasPrism($0) ? $0 : nil } ?? schema)
         guard api.pointee.select_schema(session, schema) != 0 else {
             close()
             throw Failure.schemaUnavailable(schema)
         }
-        for (name, isOn) in options.switches { api.pointee.set_option(session, name, isOn ? 1 : 0) }
+        let replaced = plugins.replacedSwitches(settings, schema: schema)
+        for (name, isOn) in options.switches { api.pointee.set_option(session, name, isOn && !replaced.contains(name) ? 1 : 0) }
     }
 
     private func isDeployed(_ schema: String) -> Bool {

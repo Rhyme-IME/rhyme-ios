@@ -9,6 +9,7 @@ struct Storage {
 
     /// 随 App 发布的只读方案数据。
     let sharedSupport: URL
+    var plugins: URL { sharedSupport.appending(component: "plugins") }
     /// 可写数据的根目录。
     let root: URL
     /// 为 false 时没有可用的 App Group，键盘与主 App 的数据互不相通。

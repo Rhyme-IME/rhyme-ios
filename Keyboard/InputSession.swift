@@ -70,7 +70,7 @@ final class InputSession {
         guard let settings else { return false }
         let start = ContinuousClock.now
         do {
-            try engine.open(schema: settings.layout.schema, options: settings.wanxiang)
+            try engine.open(schema: settings.layout.schema, options: settings.wanxiang, plugins: settings.plugins)
             let time = (ContinuousClock.now - start).formatted(.units(allowed: [.milliseconds], width: .narrow))
             onEvent("引擎已启动，用时 \(time)" + (engine.isTemporary ? "，词库被占用，暂不使用个人词频" : ""), engine.isTemporary)
             return true

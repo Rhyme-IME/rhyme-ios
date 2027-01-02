@@ -453,6 +453,33 @@ func testContext() throws {
     }
 }
 
+/// 智能英文插件。反复开关时不能重复注册，也不能影响万象自带的英文候选和 9 键。
+func testPlugin() throws {
+    check("读取插件清单", Plugin.load(from: shared.appending(component: "plugins")).map(\.id) == ["smart_english"])
+    let engine = RimeEngine(sharedDirectory: shared, userDirectory: work.appending(component: "plugin"))
+    var setting = PluginSettings(isEnabled: true)
+    func words(_ keys: String, schema: String = "wanxiang", isEnabled: Bool = true) throws -> [String] {
+        setting.isEnabled = isEnabled
+        try engine.open(schema: schema, plugins: ["smart_english": setting])
+        defer { engine.clear() }
+        return type(engine, keys)
+    }
+    let plain = try words("windows", isEnabled: false)
+    let women = try words("women", isEnabled: false), nine = try words("64426", schema: "wanxiang_t9", isEnabled: false)
+    for round in 1...3 {
+        let on = try words("windows")
+        check("智能英文首选 \(round)", on.first == "Windows" && on.filter { $0 == "Windows" }.count == 1, "\(on.prefix(5))")
+        check("智能英文保留拼音 \(round)", try words("women").first == "我们")
+        let off = try words("windows", isEnabled: false)
+        check("关闭插件后还原 \(round)", off == plain, "\(off.prefix(5)) \(plain.prefix(5))")
+    }
+    check("关闭后万象的英文候选仍在", try words("women", isEnabled: false) == women && words("hello", isEnabled: false).contains("hello"))
+    setting.values = ["always_english": "api=API", "always_chinese": "windows"]
+    check("插件选项生效", try words("api").first == "API" && words("windows").first != "Windows")
+    check("9 键不受影响", try words("64426", schema: "wanxiang_t9") == nine)
+    engine.close()
+}
+
 /// 旧版本保存的设置缺少新字段，已有的值要保留。
 func testSettings() {
     let old = KeyboardSettings.decode(Data(#"{"layout":"nine","haptics":false}"#.utf8))
@@ -514,6 +541,7 @@ do {
         try testBusyDictionary()
         testTrackpad()
         try testOptions()
+        try testPlugin()
         try testContext()
         testSettings()
     default: fatalError("未知命令：\(arguments[1])")

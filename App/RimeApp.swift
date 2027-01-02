@@ -96,6 +96,7 @@ struct SettingsView: View {
 
             Section {
                 NavigationLink("万象设置") { WanxiangView(settings: $settings) }
+                NavigationLink("插件") { PluginsView(settings: $settings, plugins: Plugin.load(from: storage.plugins)) }
             }
 
             Section("词库与模型") {

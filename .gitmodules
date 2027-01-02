@@ -1,0 +1,3 @@
+[submodule "Plugins/smart-english"]
+	path = Plugins/smart-english
+	url = https://github.com/Rhyme-IME/rhyme-smart-english.git
