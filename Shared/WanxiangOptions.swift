@@ -67,6 +67,10 @@ struct WanxiangOptions: Codable, Equatable {
     /// 联想和个人上下文调频参考的上文最多几个汉字。
     var maxContextLength = 8
     static let contextLengths = 1...30
+    /// 输入数字后，同音字里的量词排到最前。由联想和调频的脚本实现，两者都关闭时不起作用。
+    var prioritizesClassifiers = false
+    /// 与方案的 `user_predict/custom_classifiers` 一致。万象默认使用这份列表，留空才会关闭。
+    private static let classifiers = "个只名位口人头匹条群批伙多张把件台部块根颗粒滴片朵面扇顶栋座所辆艘架盏支枝杆双对副套打串束排阵堆叠摞扎杯瓶盒包份碗锅盆桶袋罐盘次场局回趟顿番遍声项宗桩款步招年月天周岁秒分刻代期届任夜季本册篇首句段卷幅节堂门帖字行米寸尺里斤两吨克升元角毛笔百千万亿"
     /// 没有下载语法模型时不起作用。
     var ranksByModel = true
     var swapsOnRetype = false
@@ -127,6 +131,7 @@ extension WanxiangOptions {
         [
             ("wanxiang_english/english_spacing", spacesEnglish ? "smart" : "off"),
             ("user_predict/max_context_length", String(maxContextLength)),
+            ("user_predict/custom_classifiers", prioritizesClassifiers ? Self.classifiers : ""),
             // 翻译器只处理带有指定标签的输入，换成不存在的标签就不再提供候选。
             ("wanxiang_mixedcode/tag", mixedWords ? "abc" : "disabled"),
         ]
@@ -144,6 +149,7 @@ extension WanxiangOptions {
         static let rareCharacters = "charset_filter"
         static let personalContext = "user_predict"
         static let contextLength = "max_context_length"
+        static let classifiers = "number_classifiers"
         static let model = "contextual_suggestions"
         static let swapsOnRetype = "fallback_reorder"
         static let correction = "correction"
@@ -157,7 +163,7 @@ extension WanxiangOptions {
 
     private static let syncedFlags: [String: WritableKeyPath<WanxiangOptions, Bool>] = [
         SyncKey.emoji: \.emoji, SyncKey.tones: \.showsTones, SyncKey.rareCharacters: \.hidesRareCharacters,
-        SyncKey.model: \.ranksByModel, SyncKey.swapsOnRetype: \.swapsOnRetype,
+        SyncKey.classifiers: \.prioritizesClassifiers, SyncKey.model: \.ranksByModel, SyncKey.swapsOnRetype: \.swapsOnRetype,
         SyncKey.correction: \.corrects, SyncKey.completion: \.completes,
         SyncKey.mixedWords: \.mixedWords, SyncKey.mixedCompletion: \.completesMixedWords,
         SyncKey.english: \.englishWords, SyncKey.translation: \.translatesEnglish,

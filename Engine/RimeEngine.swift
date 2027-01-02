@@ -169,6 +169,11 @@ final class RimeEngine {
         isOpen && api.pointee.process_key(session, key, 0) != 0
     }
 
+    /// 数字由键盘直接上屏，不经过引擎，所以要告诉万象光标前是不是数字。开关由 scripts/user_predict.patch 添加。
+    func setFollowsNumber(_ isOn: Bool) {
+        if isOpen { api.pointee.set_option(session, "user_predict_number", isOn ? 1 : 0) }
+    }
+
     @discardableResult
     func select(_ index: Int) -> Bool {
         isOpen && api.pointee.select_candidate(session, index) != 0

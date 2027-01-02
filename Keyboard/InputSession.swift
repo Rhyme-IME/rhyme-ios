@@ -139,6 +139,9 @@ final class InputSession {
     func insert(_ text: String) {
         queue.async { [self] in
             if engine.state.isComposing { engine.select(0) }
+            if settings?.wanxiang.prioritizesClassifiers == true {
+                engine.setFollowsNumber(!text.isEmpty && text.allSatisfy { $0.isASCII && $0.isNumber })
+            }
             publish(fallback: .insert(text))
         }
     }

@@ -7,168 +7,229 @@ struct WanxiangView: View {
     @Environment(ModelStore.self) private var model
     @Environment(SyncService.self) private var sync
     @State private var isConfirmingReset = false
+    @State private var plugins: [Plugin] = []
 
     var body: some View {
         let isFull = settings.layout == .full
-        Form {
-            Section("候选") {
-                Picker(selection: $settings.wanxiang.script) {
-                    ForEach(WanxiangOptions.Script.allCases, id: \.self) { Text($0.title) }
-                } label: {
-                    label("字形", WanxiangOptions.SyncKey.script)
+        Page {
+            Card("候选") {
+                ChoiceRow(
+                    title: "字形", selection: $settings.wanxiang.script,
+                    options: WanxiangOptions.Script.allCases.map { ($0, $0.title) }, isSynced: isSynced(WanxiangOptions.SyncKey.script)
+                )
+                toggle("表情候选", \.emoji, WanxiangOptions.SyncKey.emoji)
+                toggle("拼音显示声调", \.showsTones, WanxiangOptions.SyncKey.tones)
+                if isFull { toggle("隐藏生僻字", \.hidesRareCharacters, WanxiangOptions.SyncKey.rareCharacters) }
+            } note: {
+                if !sync.isConfigured || !sync.syncsSettings {
+                    Text("在“同步设置”中打开“同步万象设置”后，可与电脑共用。")
+                } else {
+                    Text("带有 \(Image(systemName: RowLabel.syncSymbol)) 标记的选项已与电脑同步。")
                 }
-                Toggle(isOn: $settings.wanxiang.emoji) { label("表情候选", WanxiangOptions.SyncKey.emoji) }
-                Toggle(isOn: $settings.wanxiang.showsTones) { label("拼音显示声调", WanxiangOptions.SyncKey.tones) }
-                if isFull {
-                    Toggle(isOn: $settings.wanxiang.hidesRareCharacters) { label("隐藏生僻字", WanxiangOptions.SyncKey.rareCharacters) }
+                if let message = sync.settingsError {
+                    Text("设置同步失败：\(message)").foregroundStyle(Theme.danger)
                 }
             }
 
-            Section {
-                Toggle("使用个人词库", isOn: $settings.wanxiang.usesPersonalDictionary)
-                Group {
-                    Toggle("上屏后联想下一个词", isOn: $settings.wanxiang.predictsNextWord)
-                    Toggle(isOn: $settings.wanxiang.ranksByPersonalContext) { label("个人上下文调频", WanxiangOptions.SyncKey.personalContext) }
-                    Stepper(value: $settings.wanxiang.maxContextLength, in: WanxiangOptions.contextLengths) {
-                        LabeledContent {
-                            Text("\(settings.wanxiang.maxContextLength) 字").monospacedDigit()
-                        } label: {
-                            label("上文最大长度", WanxiangOptions.SyncKey.contextLength)
-                        }
-                    }
-                    .disabled(!settings.wanxiang.predictsNextWord && !settings.wanxiang.ranksByPersonalContext)
+            Card("个人习惯") {
+                let usesDictionary = settings.wanxiang.usesPersonalDictionary
+                let usesContext = usesDictionary && (settings.wanxiang.predictsNextWord || settings.wanxiang.ranksByPersonalContext)
+                toggle("使用个人词库", \.usesPersonalDictionary)
+                toggle("上屏后联想下一个词", \.predictsNextWord).disabled(!usesDictionary)
+                toggle("个人上下文调频", \.ranksByPersonalContext, WanxiangOptions.SyncKey.personalContext).disabled(!usesDictionary)
+                let isLengthSynced = isSynced(WanxiangOptions.SyncKey.contextLength)
+                SettingRow("上文最大长度", isSynced: isLengthSynced) {
+                    StepControl(title: isLengthSynced ? "上文最大长度，已同步" : "上文最大长度", value: $settings.wanxiang.maxContextLength, range: WanxiangOptions.contextLengths, unit: " 字")
                 }
-                .disabled(!settings.wanxiang.usesPersonalDictionary)
-            } header: {
-                Text("个人习惯")
-            } footer: {
+                .disabled(!usesContext)
+                toggle("数字后量词优先", \.prioritizesClassifiers, WanxiangOptions.SyncKey.classifiers, detail: usesContext ? "例如“3”之后输入 jian，首选为“件”" : "需要打开联想或个人上下文调频").disabled(!usesContext)
+            } note: {
                 Text("上文最大长度是联想和调频参考的汉字数，上一个词超过时不参考。关闭个人词库后不再记录输入习惯，已有的词库保留。")
             }
 
-            Section {
-                Toggle(isOn: $settings.wanxiang.ranksByModel) { label("语言模型调频", WanxiangOptions.SyncKey.model) }
-                NavigationLink("语言模型") { ModelView() }
-            } footer: {
+            Card("语言模型") {
+                toggle("语言模型调频", \.ranksByModel, WanxiangOptions.SyncKey.model)
+                NavigationLink { ModelView() } label: { JumpLabel(title: "语言模型", systemImage: "book", value: modelState) }
+            } note: {
                 Text(model.isEnabled
                     ? "根据上一个词调整候选，例如“吃”之后输入 fan，首选为“饭”。"
                     : "需要先在“语言模型”中下载并启用模型。")
             }
 
-            Section {
-                NavigationLink {
-                    FuzzyView(fuzzy: $settings.wanxiang.fuzzy)
-                } label: {
-                    LabeledContent {
-                        Text(settings.wanxiang.fuzzy.isEmpty ? "关闭" : "\(settings.wanxiang.fuzzy.count) 组")
-                    } label: {
-                        SyncLabel(title: "模糊音", isSynced: WanxiangOptions.Fuzzy.allCases.allSatisfy { isSynced($0.syncKey) })
-                    }
+            Card("输入") {
+                NavigationLink { FuzzyView(fuzzy: $settings.wanxiang.fuzzy) } label: {
+                    JumpLabel(
+                        title: "模糊音", systemImage: "keyboard",
+                        value: settings.wanxiang.fuzzy.isEmpty ? "关闭" : "\(settings.wanxiang.fuzzy.count) 组",
+                        isSynced: SyncItems.fuzzy.keys.allSatisfy(isSynced)
+                    )
                 }
-                Toggle(isOn: $settings.wanxiang.corrects) { label("按键纠错", WanxiangOptions.SyncKey.correction) }
-                Toggle(isOn: $settings.wanxiang.completes) { label("长词补全", WanxiangOptions.SyncKey.completion) }
-                if !isFull {
-                    Toggle("简码", isOn: $settings.wanxiang.abbreviations)
-                }
-                Toggle(isOn: $settings.wanxiang.swapsOnRetype) { label("退格重打时交换前两个候选", WanxiangOptions.SyncKey.swapsOnRetype) }
-            } header: {
-                Text("输入")
-            } footer: {
+                toggle("按键纠错", \.corrects, WanxiangOptions.SyncKey.correction)
+                toggle("长词补全", \.completes, WanxiangOptions.SyncKey.completion)
+                if !isFull { toggle("简码", \.abbreviations) }
+                toggle("退格重打时交换前两个候选", \.swapsOnRetype, WanxiangOptions.SyncKey.swapsOnRetype)
+            } note: {
                 Text("按键纠错会加入相邻按键的候选，重码随之增多。")
             }
 
             if isFull {
-                Section {
-                    Toggle(isOn: $settings.wanxiang.mixedWords) { label("混合编码词库", WanxiangOptions.SyncKey.mixedWords) }
-                    Toggle(isOn: $settings.wanxiang.completesMixedWords) { label("混合编码自动补全", WanxiangOptions.SyncKey.mixedCompletion) }
+                Card("混合编码") {
+                    toggle("混合编码词库", \.mixedWords, WanxiangOptions.SyncKey.mixedWords)
+                    toggle("混合编码自动补全", \.completesMixedWords, WanxiangOptions.SyncKey.mixedCompletion)
                         .disabled(!settings.wanxiang.mixedWords)
-                } header: {
-                    Text("混合编码")
-                } footer: {
+                } note: {
                     Text("例如“T恤”“卡拉OK”“3D打印”。")
                 }
 
-                Section("英文") {
-                    Toggle(isOn: $settings.wanxiang.englishWords) { label("英文单词候选", WanxiangOptions.SyncKey.english) }
+                Card("英文") {
+                    // 插件会关闭万象自带的英文候选，这时开关不起作用。
+                    let replacement = plugins.first {
+                        $0.schema == settings.layout.schema && $0.replaces.contains("english") && settings.plugins[$0.id]?.isEnabled == true
+                    }
+                    toggle("英文单词候选", \.englishWords, WanxiangOptions.SyncKey.english, detail: replacement.map { "已由“\($0.name)”代替" })
+                        .disabled(replacement != nil)
                     Group {
-                        Toggle(isOn: $settings.wanxiang.translatesEnglish) { label("显示单词的中文翻译", WanxiangOptions.SyncKey.translation) }
-                        Toggle(isOn: $settings.wanxiang.spacesEnglish) { label("连续输入单词时自动加空格", WanxiangOptions.SyncKey.spacing) }
+                        toggle("显示单词的中文翻译", \.translatesEnglish, WanxiangOptions.SyncKey.translation)
+                        toggle("连续输入单词时自动加空格", \.spacesEnglish, WanxiangOptions.SyncKey.spacing)
                     }
                     .disabled(!settings.wanxiang.englishWords)
+                    pluginsLink
                 }
+            } else {
+                Card { pluginsLink }
             }
 
-            Section {
-                NavigationLink("插件") { PluginsView(settings: $settings, plugins: Plugin.load(from: storage.plugins)) }
-            }
-
-            Section {
-                Button("恢复默认设置", role: .destructive) { isConfirmingReset = true }
-                    .disabled(settings.wanxiang == WanxiangOptions())
-                    .confirmationDialog("恢复万象的默认设置", isPresented: $isConfirmingReset, titleVisibility: .visible) {
-                        Button("恢复默认设置", role: .destructive) { settings.wanxiang = WanxiangOptions() }
-                    }
-            } footer: {
-                VStack(alignment: .leading, spacing: 8) {
-                    if !sync.isConfigured || !sync.syncsSettings {
-                        Text("在“同步设置”中打开“同步万象设置”后，可与电脑共用。")
-                    } else {
-                        Text("带有 \(Image(systemName: SyncLabel.symbol)) 标记的选项已与电脑同步。")
-                    }
-                    if let message = sync.settingsError {
-                        Text("设置同步失败：\(message)").foregroundStyle(.red)
-                    }
+            Card {
+                Button(role: .destructive) { isConfirmingReset = true } label: {
+                    RowLabel(title: "恢复默认设置")
+                        .foregroundStyle(Theme.danger)
+                        .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
+                        .contentShape(.rect)
+                }
+                .disabled(settings.wanxiang == WanxiangOptions())
+                .confirmationDialog("恢复万象的默认设置", isPresented: $isConfirmingReset, titleVisibility: .visible) {
+                    Button("恢复默认设置", role: .destructive) { settings.wanxiang = WanxiangOptions() }
                 }
             }
         }
-        .navigationTitle("万象设置")
+        .tabTitle("万象设置")
+        .onAppear { if plugins.isEmpty { plugins = Plugin.load(from: storage.plugins) } }
         .onDisappear { Task { await sync.syncSettings() } }
     }
 
-    private func label(_ title: String, _ key: String) -> SyncLabel { SyncLabel(title: title, isSynced: isSynced(key)) }
-
-    private func isSynced(_ key: String) -> Bool { sync.isSynced(key, in: settings.wanxiang) }
-}
-
-/// 选项名称，已与电脑同步时带有标记。
-private struct SyncLabel: View {
-    static let symbol = "arrow.triangle.2.circlepath"
-    let title: String
-    let isSynced: Bool
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Text(title)
-            if isSynced {
-                Image(systemName: Self.symbol)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .accessibilityLabel("已同步")
-            }
+    private var pluginsLink: some View {
+        NavigationLink { PluginsView(settings: $settings, plugins: plugins) } label: {
+            JumpLabel(
+                title: "插件", systemImage: "puzzlepiece.extension",
+                value: plugins.filter { settings.plugins[$0.id]?.isEnabled == true }.map(\.name).joined(separator: "、")
+            )
         }
     }
+
+    private var modelState: String {
+        switch model.status {
+        case .missing: "未安装"
+        case .downloading: "正在下载"
+        case .verifying: "正在校验"
+        case .ready: model.isEnabled ? "已启用" : "已安装"
+        }
+    }
+
+    private func toggle(_ title: String, _ path: WritableKeyPath<WanxiangOptions, Bool>, _ key: String? = nil, detail: String? = nil) -> some View {
+        Toggle(isOn: Binding { settings.wanxiang[keyPath: path] } set: { settings.wanxiang[keyPath: path] = $0 }) {
+            RowLabel(title: title, detail: detail, isSynced: key.map(isSynced) ?? false)
+        }
+    }
+
+    private func isSynced(_ key: String) -> Bool { sync.isSynced(key, in: settings.wanxiang) }
 }
 
 private struct FuzzyView: View {
     @Binding var fuzzy: Set<WanxiangOptions.Fuzzy>
     @Environment(SyncService.self) private var sync
+    /// 字号很大时自动改为一列。
+    @ScaledMetric(relativeTo: .subheadline) private var chipWidth = 120
 
     var body: some View {
-        Form {
-            Section {
-                ForEach(WanxiangOptions.Fuzzy.allCases, id: \.self) { item in
-                    Toggle(isOn: Binding {
-                        fuzzy.contains(item)
-                    } set: { isOn in
-                        if isOn { fuzzy.insert(item) } else { fuzzy.remove(item) }
-                    }) {
-                        SyncLabel(title: item.title, isSynced: sync.isSynced(item.syncKey, value: String(fuzzy.contains(item))))
+        Page {
+            Card {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: min(chipWidth, 280)), spacing: 9)], spacing: 9) {
+                    ForEach(WanxiangOptions.Fuzzy.allCases, id: \.self) { item in
+                        Toggle(item.title, isOn: Binding {
+                            fuzzy.contains(item)
+                        } set: { isOn in
+                            if isOn { fuzzy.insert(item) } else { fuzzy.remove(item) }
+                        })
+                        .toggleStyle(ChipStyle(isSynced: sync.isSynced(item.syncKey, value: String(fuzzy.contains(item)))))
                     }
                 }
-            } footer: {
+                .padding(.vertical, 6)
+            } note: {
                 Text("打开的越多，重码越多。")
             }
         }
-        .navigationTitle("模糊音")
+        .pageTitle("模糊音")
+    }
+}
+
+/// 选择本机与电脑同步哪些选项。
+struct SyncItemsView: View {
+    @Environment(SyncService.self) private var sync
+
+    var body: some View {
+        Page {
+            ForEach(SyncItems.groups, id: \.title) { group in
+                Card(group.title) {
+                    ForEach(group.items, id: \.title) { item in
+                        Toggle(isOn: isIncluded(item)) { RowLabel(title: item.title) }
+                    }
+                } note: {
+                    // 放在第一组下面，不用滚动就能看到。
+                    if group.title == SyncItems.groups.first?.title {
+                        Text("关闭的项只保存在本机，不上传，也不接收其他设备的修改。每台设备分别选择，已上传的内容保留在服务器上。")
+                    }
+                }
+            }
+        }
+        .pageTitle("同步项")
+        .onDisappear { Task { await sync.syncSettings() } }
+    }
+
+    private func isIncluded(_ item: SyncItems.Item) -> Binding<Bool> {
+        Binding { item.isIncluded(excluding: sync.excludedSettings) } set: { isOn in
+            if isOn { sync.excludedSettings.subtract(item.keys) } else { sync.excludedSettings.formUnion(item.keys) }
+        }
+    }
+}
+
+/// 带勾选框的方块。
+private struct ChipStyle: ToggleStyle {
+    let isSynced: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        let isOn = configuration.isOn
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        Button { configuration.isOn.toggle() } label: {
+            HStack(spacing: 7) {
+                Image(systemName: isOn ? "checkmark.square.fill" : "square")
+                    .foregroundStyle(isOn ? Theme.accent : Theme.muted.opacity(0.6))
+                configuration.label
+                if isSynced { Image(systemName: RowLabel.syncSymbol).font(.caption) }
+            }
+            .foregroundStyle(isOn ? Theme.accent : Theme.ink)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(isOn ? Theme.soft : .clear, in: shape)
+            .overlay { if !isOn { shape.strokeBorder(Theme.line) } }
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .accessibilityRepresentation {
+            Toggle(isOn: configuration.$isOn) {
+                configuration.label
+                if isSynced { Text("已同步") }
+            }
+            .toggleStyle(.switch)
+        }
     }
 }
 
@@ -179,7 +240,7 @@ extension SyncService {
 
     /// 修改后到下次同步之前，取值与上次同步的结果不同，不显示标记。
     func isSynced(_ key: String, value: String) -> Bool {
-        guard syncsSettings, isConfigured, let item = syncedSettings[key] else { return false }
+        guard syncsSettings, isConfigured, !excludedSettings.contains(key), let item = syncedSettings[key] else { return false }
         return item.time > 0 && item.value == value
     }
 }

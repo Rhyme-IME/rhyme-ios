@@ -39,45 +39,53 @@ struct LogView: View {
 
     var body: some View {
         let shown = shown
-        List {
-            Section {
-                Picker("来源", selection: $source) {
-                    Text("全部").tag(Source?.none)
-                    ForEach(Source.allCases, id: \.self) { Text($0.rawValue).tag(Source?.some($0)) }
-                }
-                .pickerStyle(.segmented)
-                Toggle("只看异常", isOn: $onlyProblems)
-            }
-            Section {
-                if shown.isEmpty {
-                    Text("没有日志").foregroundStyle(.secondary)
-                }
-                ForEach(shown) { row in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(row.entry.text).foregroundStyle(row.entry.isFailure ? .red : .primary)
-                        Text("\(Self.time(row.entry))  \(row.source.rawValue)").font(.caption).foregroundStyle(.secondary)
+        Page {
+            Card {
+                ChoiceRow(title: "来源", selection: $source, options: [(nil, "全部")] + Source.allCases.map { ($0, $0.rawValue) })
+                Toggle(isOn: $onlyProblems) { RowLabel(title: "只看异常") }
+                SettingRow("日志管理") {
+                    HStack(spacing: 10) {
+                        ShareLink("分享", item: text(shown))
+                            .labelStyle(.titleOnly)
+                            .buttonStyle(.action)
+                            .disabled(shown.isEmpty)
+                        Button("清空", role: .destructive) { isConfirmingClear = true }
+                            .buttonStyle(.action(.danger))
+                            .disabled(rows.isEmpty)
+                            .confirmationDialog("清空全部日志", isPresented: $isConfirmingClear, titleVisibility: .visible) {
+                                Button("清空日志", role: .destructive) {
+                                    for source in Source.allCases { source.log(in: storage).remove() }
+                                    load()
+                                }
+                            }
                     }
                 }
-            } footer: {
+            } note: {
                 Text("不包含按键、词库、密码和剪贴板内容，只保存在本机。未打开“允许完全访问”时没有键盘日志。")
             }
-        }
-        .navigationTitle("日志")
-        .toolbar {
-            ToolbarItem {
-                Button("清空", systemImage: "trash") { isConfirmingClear = true }
-                    .disabled(rows.isEmpty)
-                    .confirmationDialog("清空全部日志", isPresented: $isConfirmingClear, titleVisibility: .visible) {
-                        Button("清空日志", role: .destructive) {
-                            for source in Source.allCases { source.log(in: storage).remove() }
-                            load()
+
+            // 最多有 500 条，要按需加载，不能放进 Card。
+            LazyVStack(alignment: .leading, spacing: 0) {
+                if shown.isEmpty {
+                    EmptyState(systemImage: "doc.text", text: onlyProblems ? "没有异常日志" : "没有日志")
+                }
+                ForEach(shown) { row in
+                    if row.id != shown.first?.id { Line() }
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 12) {
+                            Text(Self.time(row.entry)).monospacedDigit().foregroundStyle(Theme.muted)
+                            Text(row.source.rawValue).foregroundStyle(row.entry.isFailure ? Theme.danger : Theme.success)
                         }
+                        .font(.caption)
+                        Text(row.entry.text).font(.footnote).foregroundStyle(row.entry.isFailure ? Theme.danger : Theme.ink)
                     }
+                    .padding(.vertical, 13)
+                    .accessibilityElement(children: .combine)
+                }
             }
-            ToolbarItem {
-                ShareLink(item: text(shown)).disabled(shown.isEmpty)
-            }
+            .cardBackground()
         }
+        .pageTitle("日志")
         .onAppear(perform: load)
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { load() }

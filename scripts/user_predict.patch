@@ -1,11 +1,9 @@
 --- a/lua/wanxiang/user_predict.lua
 +++ b/lua/wanxiang/user_predict.lua
-@@ -116,6 +116,25 @@
-         n = n + 1
-     end
+@@ -118,6 +118,25 @@
      return n
-+end
-+
+ end
+ 
 +-- 简繁转换只改变显示。学习和调频都用转换前的词，否则繁体下学到的词与候选对不上。
 +local function plain_text(cand)
 +    local genuine = cand:get_genuine()
@@ -23,9 +21,11 @@
 +    end
 +    local commit = ctx:get_commit_text()
 +    return shown == commit and text or commit
- end
- 
++end
++
  -- 只采用能还原实际上屏文字的词典边界；显示文字经滤镜转换后可能已不同。
+ local function committed_words(ctx, text)
+     local comp = ctx.composition:toSegmentation()
 @@ -128,7 +147,7 @@
          if cand then
              local genuine = cand:get_genuine()
@@ -61,7 +61,17 @@
          limit = config:get_int("user_predict/max_candidates") or 5,
          rounds = config:get_int("user_predict/max_predictions") or 3,
          max_context_length = config:get_int("user_predict/max_context_length") or 8,
-@@ -680,7 +700,7 @@
+@@ -569,6 +589,9 @@
+         elseif name == "ascii_mode" then
+             reset(s)
+             if c.input == "" and has_panel(c) then c:clear() end
++        elseif name == "user_predict_number" and s.mode then
++            -- 手机上的数字由键盘直接上屏，由键盘告知光标前是不是数字。
++            if c:get_option(name) then start_number(s, env) else s.number = false end
+         end
+     end, 0)
+     update_mode(env, ctx)
+@@ -680,7 +703,7 @@
      end
      local group_size = #slots
      if group_size == 0 then s.snapshot = nil; return end

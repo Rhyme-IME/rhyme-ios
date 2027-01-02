@@ -40,11 +40,11 @@ IPA 由 `.github/workflows/build.yml` 构建。推送会取消同一分支上正
 - 万象的个性化选项集中在 `Shared/WanxiangOptions.swift`，由 `RimeEngine.open` 应用：运行时开关用 `set_option`，写在方案里的配置在载入方案前改内存副本，都不需要重新部署。新增选项前先用真实引擎确认它在手机键盘上有效果，并在 `Engine/Tests` 的 `testOptions` 中验证。
 - 插件由 `Shared/Plugin.swift` 按清单在内存里注册，不需要重新部署。librime 会缓存正在使用的配置，注册前必须检查是否已经注册过。插件设置只保存在本机，不参与同步。
 - 与电脑共用的万象设置由 `WanxiangOptions.syncValues` 和 `apply` 转换，名称和取值与 rhyme-webdav 的 `settings/config.go` 一致；合并规则在 `SettingsSync`，与 `settings/settings.go` 一致。修改时两边都要检查。新增选项时，只有电脑上也有同样效果的才加入。
-- 万象设置同步的开关是 `SyncService.syncsSettings`，默认关闭，关闭时不联网读写设置，也不显示同步标记。
+- 万象设置同步的开关是 `SyncService.syncsSettings`，默认关闭，关闭时不联网读写设置，也不显示同步标记。`excludedSettings` 是单独关闭的项，界面在 `Shared/SyncItems.swift`，模糊音的各组作为一项一起开关，新增同步的选项时要一起加入。
 - 设置逐项带修改时间。时间为 0 是从未修改过的初始值，不能上传，也不显示同步标记。首次同步时，服务器上没有的项由本机补上，其余采用服务器上的。补上的初始值以小于 `SettingsSync.editTime`（1000）的序号作时间，真正的修改都比它新。基准设备 ID 由 rhyme-webdav 写入 `<同步目录>/wanxiang-primary.txt`，这里只读取，没有这个文件时按先上传的为准。
 - 词库自动同步由 `SyncService` 触发：App 回到前台时，以及系统的后台刷新（`refreshTask`，标识要与 `project.yml` 一致）。后台失败只写日志，合并前要检查任务是否已取消，避免挂起时仍持有词库文件锁。
 - 模糊音需要单独的拼音索引，由 `RimeEngine.buildPrism` 在设备上生成到用户目录。`user_dict` 仍是 `wanxiang`，不影响词库互通。
-- `scripts/user_predict.patch` 修改了万象的 `user_predict.lua`：让联想和上下文调频同时生效，并在繁体下按转换前的词学习。升级万象时要重新核对。
+- `scripts/user_predict.patch` 修改了万象的 `user_predict.lua`：让联想和上下文调频同时生效，并在繁体下按转换前的词学习；手机上的数字由键盘直接上屏，不经过引擎，所以另加了 `user_predict_number` 开关，由 `InputSession.insert` 告知光标前是不是数字，供“数字后量词优先”使用。升级万象时要重新核对。
 - 键盘的尺寸和颜色以 `Reference` 的采集结果为准，不凭印象调整。真机与模拟器不一致时以真机截图为准，例如小写字母的基线。
 - 键盘高度固定，按键始终按底边对齐原生。系统有时会在扩展上方多留 17pt，扩展读不到也去不掉，不要再根据临时高度、通知等线索推断并扣减：换一个宿主 App 就会判断错，使候选栏被压扁。数值由宿主进程里的 UIKit 计算（`+[UIKeyboardImpl shouldPadTopOfKeyboardForOrientation:]` 为真时加 `24 − keyplanePadding`，系统布局尚未载入时为 0），依据都在宿主 App 的内存里，扩展没有接口能修改。
 - 上述 17pt 常见于键盘没有收起就切换 App 之后，离开前已经收起则不出现。`KeyboardSettings.dismissOnAppSwitch` 因此在底边上滑或宿主失去活跃状态时收起键盘，默认关闭。真机（iOS 27.3）已确认有效；iOS 27.2 模拟器中键盘会收起，返回后仍多 17pt，所以不能用模拟器判断这个开关是否有效。

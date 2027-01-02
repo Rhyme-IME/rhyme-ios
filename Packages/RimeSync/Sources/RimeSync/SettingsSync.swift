@@ -95,28 +95,31 @@ extension SyncMirror {
     ///
     /// 联网期间用户可能又改了设置，所以下载完才读取 `local`。
     /// `apply` 把其他设备的修改写入本机，没有修改时不调用；写入失败时不保存状态，下次重试。
+    /// `excluded` 中的项不上传，也不接收其他设备的修改，但保留同步状态，重新打开后其间的修改按本机的新修改处理。
     @MainActor
     @discardableResult
     public func syncSettings(
-        stateURL: URL, local: () -> [String: String],
+        stateURL: URL, excluded: () -> Set<String> = { [] }, local: () -> [String: String],
         accepts: (String, String) -> Bool, apply: ([String: String]) throws -> Void
     ) async throws -> SettingsSync.Items {
         let remote = try await remoteSettings()
         let primary = try await primaryDevice()
         let own = remote[deviceID] ?? [:]
+        let excluded = excluded(), state = SettingsSync.load(from: stateURL)
         let (merged, changes) = SettingsSync.merge(
-            local: local(), state: SettingsSync.load(from: stateURL), remote: remote, device: deviceID, primary: primary,
+            local: local().filter { !excluded.contains($0.key) }, state: state, remote: remote, device: deviceID, primary: primary,
             now: Int64(Date.now.timeIntervalSince1970 * 1000), accepts: accepts
         )
         if !changes.isEmpty { try apply(changes) }
-        try JSONEncoder().encode(merged).write(to: stateURL, options: .atomic)
+        let saved = merged.merging(state.filter { excluded.contains($0.key) }) { $1 }
+        try JSONEncoder().encode(saved).write(to: stateURL, options: .atomic)
         let published = own.merging(merged.filter { $0.value.time > 0 }) { $1 }
         if published != own {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
             try await uploadOwn(encoder.encode(SettingsSync.Document(items: published)), name: Self.settingsFile)
         }
-        return merged
+        return saved
     }
 
     /// 服务器上各设备的设置，以设备 ID 为键，包含本机上次上传的。

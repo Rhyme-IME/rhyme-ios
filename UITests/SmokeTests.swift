@@ -12,6 +12,7 @@ final class SmokeTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         try enableKeyboard(from: app)
+        open("试输入", in: app)
         type(["n", "i", "h", "a", "o"], in: app, name: "rime")
         // 功能都验证完再检查高度，避免外观问题挡住后面的步骤。
         let space = element(app, "空格").frame
@@ -20,6 +21,7 @@ final class SmokeTests: XCTestCase {
         app.terminate()
         app.launch()
         element(app, "拼音 9 键").tap()
+        open("试输入", in: app)
         let nine = ["MNO", "GHI", "GHI", "ABC", "MNO"]
         type(nine, in: app, name: "rime9")
         let nineSpace = element(app, "空格").frame
@@ -56,8 +58,9 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(app.buttons["打开系统设置"].waitForExistence(timeout: 20), "App 没有启动")
         try enableKeyboard(from: app)
         element(app, "拼音 26 键").tap()
+        open("试输入", in: app)
         let field = element(app, "trial")
-        field.tap()
+        focus(field, in: app)
         switchToRime(app)
         let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
         settings.terminate()
@@ -93,7 +96,7 @@ final class SmokeTests: XCTestCase {
         record(app, "cursor")
         XCTAssertEqual(field.value as? String, "你好你好你好好", "长按空格左滑后光标位置不对")
 
-        app.staticTexts["启用键盘"].firstMatch.tap()
+        trialHint(app).tap()
         settle()
         record(app, "tap-blank")
         XCTAssertFalse(isKeyboardShown(app), "点按空白处没有收起键盘")
@@ -107,8 +110,9 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(app.buttons["打开系统设置"].waitForExistence(timeout: 20), "App 没有启动")
         try enableKeyboard(from: app)
         element(app, "拼音 26 键").tap()
+        open("试输入", in: app)
         let field = element(app, "trial")
-        field.tap()
+        focus(field, in: app)
         switchToRime(app)
         let origin = app.coordinate(withNormalizedOffset: .zero)
         func tap(_ x: CGFloat, _ y: CGFloat) { origin.withOffset(CGVector(dx: x, dy: y)).tap() }
@@ -160,8 +164,9 @@ final class SmokeTests: XCTestCase {
         if !app.buttons["打开系统设置"].waitForExistence(timeout: 20) { return XCTFail("App 没有启动") }
         try enableKeyboard(from: app)
         element(app, "拼音 26 键").tap()
+        open("试输入", in: app)
         let field = element(app, "trial")
-        field.tap()
+        focus(field, in: app)
         switchToRime(app)
         checkHeight(app, "height-1-switched")
 
@@ -177,7 +182,7 @@ final class SmokeTests: XCTestCase {
 
         // 9 键比 26 键高，切换后要跟着变。
         dismissKeyboard(app)
-        element(app, "拼音 9 键").tap()
+        app.buttons["换用 9 键"].tap()
         field.tap()
         checkHeight(app, "height-4-nine", key: "ABC", expected: 93)
 
@@ -204,7 +209,8 @@ final class SmokeTests: XCTestCase {
 
         app.terminate()
         app.launch()
-        element(app, "trial").tap()
+        open("试输入", in: app)
+        focus(element(app, "trial"), in: app)
         switchToRime(app)
         for (keys, word) in [("weixiao", "😊"), ("zongguo", "中国")] {
             for key in keys { element(app, String(key)).tap() }
@@ -238,6 +244,7 @@ final class SmokeTests: XCTestCase {
 
     private func open(_ name: String, in app: XCUIApplication) {
         let link = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+        _ = link.waitForExistence(timeout: 20)
         for _ in 0..<6 where !(link.exists && link.isHittable) { scrollDown(app) }
         settle()
         link.tap()
@@ -268,8 +275,9 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(app.buttons["打开系统设置"].waitForExistence(timeout: 20), "App 没有启动")
         try enableKeyboard(from: app)
         element(app, "拼音 26 键").tap()
+        open("试输入", in: app)
         let field = element(app, "trial")
-        field.tap()
+        focus(field, in: app)
         switchToRime(app)
         for key in ["n", "i"] { element(app, key).tap() }
         let expand = app.buttons["更多候选"], collapse = app.buttons["收起候选"]
@@ -353,10 +361,21 @@ final class SmokeTests: XCTestCase {
         return globe.exists && globe.frame.minY < app.frame.maxY
     }
 
+    /// “试输入”页打开时会自动弹出键盘，这时再点输入框会弹出编辑菜单，所以没有弹出时才点。
+    private func focus(_ field: XCUIElement, in app: XCUIApplication) {
+        settle()
+        if !isKeyboardShown(app) { field.tap() }
+    }
+
+    /// “试输入”页输入框下方的说明文字，点按它相当于点按空白处。
+    private func trialHint(_ app: XCUIApplication) -> XCUIElement {
+        app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "示例：")).firstMatch
+    }
+
     /// 点按输入框以外的位置收起键盘。
     private func dismissKeyboard(_ app: XCUIApplication) {
         for _ in 0..<3 where isKeyboardShown(app) {
-            app.staticTexts["启用键盘"].firstMatch.tap()
+            trialHint(app).tap()
             settle()
         }
         XCTAssertFalse(isKeyboardShown(app), "键盘没有收起")
@@ -409,8 +428,9 @@ final class SmokeTests: XCTestCase {
         XCTAssertTrue(app.buttons["打开系统设置"].waitForExistence(timeout: 20), "App 没有启动")
         try enableKeyboard(from: app)
         element(app, "拼音 26 键").tap()
+        open("试输入", in: app)
         let field = element(app, "trial")
-        field.tap()
+        focus(field, in: app)
         switchToRime(app)
         /// - Parameter letter: 只在字母页出现的按键。
         func check(_ steps: [String], returns: Bool, letter: String = "大写") {
@@ -432,7 +452,8 @@ final class SmokeTests: XCTestCase {
         app.terminate()
         app.launch()
         element(app, "拼音 9 键").tap()
-        field.tap()
+        open("试输入", in: app)
+        focus(field, in: app)
         switchToRime(app)
         check(["数字", "1", "空格"], returns: false, letter: "选拼音")
         check(["符号", "～"], returns: false, letter: "选拼音")
@@ -444,7 +465,7 @@ final class SmokeTests: XCTestCase {
     private func type(_ keys: [String], in app: XCUIApplication, name: String) {
         let field = element(app, "trial")
         XCTAssertTrue(field.waitForExistence(timeout: 20), "找不到输入框")
-        field.tap()
+        focus(field, in: app)
         switchToRime(app)
         XCTAssertTrue(element(app, "我").waitForExistence(timeout: 20), "\(name) 没有输入时候选栏是空的")
         record(app, "\(name)-idle")

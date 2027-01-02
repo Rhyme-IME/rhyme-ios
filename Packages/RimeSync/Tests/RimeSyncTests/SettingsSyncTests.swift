@@ -117,6 +117,7 @@ struct SettingsTransferTests {
         var values: [String: String]
         let mirror: SyncMirror
         let state: URL
+        var excluded: Set<String> = []
 
         init(_ id: String, remote: [String], _ values: [String: String]) throws {
             self.values = values
@@ -129,7 +130,7 @@ struct SettingsTransferTests {
         }
 
         @MainActor func sync() async throws {
-            try await mirror.syncSettings(stateURL: state, local: { values }, accepts: { _, _ in true }) { values.merge($0) { $1 } }
+            try await mirror.syncSettings(stateURL: state, excluded: { excluded }, local: { values }, accepts: { _, _ in true }) { values.merge($0) { $1 } }
         }
     }
 
@@ -147,6 +148,32 @@ struct SettingsTransferTests {
         try await phone.sync()
         #expect(phone.values["emoji"] == "false")
         #expect(try await phone.mirror.pull().isEmpty)
+    }
+
+    @Test func 关闭的项不同步且保留状态() async throws {
+        let remote = ["设置 \(UUID().uuidString)", "sync"]
+        let phone = try Device("iphone", remote: remote, ["emoji": "false", "english": "true"])
+        let pad = try Device("ipad", remote: remote, ["emoji": "false", "english": "true"])
+        try await phone.sync()
+        try await pad.sync()
+        pad.excluded = ["emoji"]
+        phone.values = ["emoji": "true", "english": "false"]
+        try await phone.sync()
+        try await pad.sync()
+        #expect(pad.values == ["emoji": "false", "english": "false"], "不接收关闭的项")
+        // 本机没有改过，重新打开后取得其他设备的修改。
+        pad.excluded = []
+        try await pad.sync()
+        #expect(pad.values["emoji"] == "true")
+        pad.excluded = ["emoji"]
+        pad.values["emoji"] = "false"
+        try await pad.sync()
+        try await phone.sync()
+        #expect(phone.values["emoji"] == "true", "不上传关闭的项")
+        pad.excluded = []
+        try await pad.sync()
+        try await phone.sync()
+        #expect(phone.values["emoji"] == "false", "其间的修改按新修改处理")
     }
 
     @Test func 首次同步采用服务器指定的设备() async throws {

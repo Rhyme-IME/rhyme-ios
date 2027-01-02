@@ -51,6 +51,10 @@ final class SyncService {
             if syncsSettings { Task { await syncSettings() } }
         }
     }
+    /// 本机不同步的选项，默认全部同步。不包含的才会同步，所以以后新增的选项也默认同步。
+    var excludedSettings: Set<String> {
+        didSet { UserDefaults.standard.set(excludedSettings.sorted(), forKey: Self.excludedKey) }
+    }
     /// 上次同步后的万象设置，用来标记已同步的选项。
     private(set) var syncedSettings: SettingsSync.Items
     private(set) var settingsError: String?
@@ -75,6 +79,7 @@ final class SyncService {
     private static let deviceNameKey = "device-name"
     private static let clipboardKey = "clipboard-sync"
     private static let settingsKey = "settings-sync"
+    private static let excludedKey = "settings-sync-excluded"
     @ObservationIgnored private let storage: Storage
     /// 上次使用的连接。目标变化后，原有的同步状态不再有效。
     @ObservationIgnored private var saved: SyncConfiguration
@@ -91,6 +96,7 @@ final class SyncService {
         deviceName = UserDefaults.standard.string(forKey: Self.deviceNameKey) ?? ""
         syncsClipboard = UserDefaults.standard.bool(forKey: Self.clipboardKey)
         syncsSettings = UserDefaults.standard.bool(forKey: Self.settingsKey)
+        excludedSettings = Set(UserDefaults.standard.stringArray(forKey: Self.excludedKey) ?? [])
         syncsAutomatically = UserDefaults.standard.object(forKey: Self.automaticKey) as? Bool ?? true
         lastSync = UserDefaults.standard.object(forKey: Self.lastSyncKey) as? Date
         // 删除 App 后钥匙串仍会保留，重装时要清掉上次留给键盘的账号。
@@ -224,6 +230,7 @@ final class SyncService {
             let storage = storage
             let merged = try await mirror().syncSettings(
                 stateURL: storage.settingsState,
+                excluded: { excludedSettings },
                 local: { KeyboardSettings.load(from: storage).wanxiang.syncValues },
                 accepts: { key, value in
                     var options = WanxiangOptions()

@@ -387,6 +387,7 @@ func testOptions() throws {
         }
         check("同步 \(key)", synced.apply(new, for: key) && synced.syncValues[key] == new, synced.syncValues[key] ?? "无")
     }
+    check("同步项页面列出全部选项", SyncItems.all.flatMap(\.keys).sorted() == WanxiangOptions().syncValues.keys.sorted())
     let unchanged = synced
     check("拒绝手机不支持的取值", !synced.apply("post", for: "user_predict") && !synced.apply("before", for: "english_spacing") && !synced.apply("5", for: "page_size")
         && ["0", "31", "08", "八"].allSatisfy { !synced.apply($0, for: "max_context_length") } && synced == unchanged)
@@ -450,6 +451,49 @@ func testContext() throws {
             check("\(schema) \(script.title) 关闭个人词库", ["试试", "試試"].contains(plain) && words.first == "逝世", "\(plain ?? "无") \(words.prefix(4))")
             engine.close()
         }
+    }
+}
+
+/// 数字由键盘直接上屏，不经过引擎，所以从 `InputSession` 开始测。
+func testClassifiers() throws {
+    for (layout, keys) in [(KeyboardSettings.Layout.full, "jian"), (.nine, "5426")] {
+        let session = InputSession(storage: Storage(sharedSupport: shared, root: work.appending(component: "classifiers-\(layout.rawValue)"), isShared: true))
+        var last = InputSession.Update()
+        session.onUpdate = { last = $0 }
+        /// 依次直接上屏 `texts`，再输入拼音，返回“件”的位置。
+        func rank(after texts: [String], backspace: Bool = false) -> Int {
+            session.clear()
+            for text in texts { session.insert(text) }
+            if backspace { session.send(InputSession.Key.backspace, fallback: .deleteBackward) }
+            for key in keys { session.send(key) }
+            let deadline = Date().addingTimeInterval(20)
+            repeat { RunLoop.main.run(until: Date().addingTimeInterval(0.1)) } while last.state.preedit != "jian" && Date() < deadline
+            return last.candidates.firstIndex(of: "件") ?? .max
+        }
+        func start(_ isOn: Bool, _ change: (inout WanxiangOptions) -> Void = { _ in }) {
+            var settings = KeyboardSettings()
+            settings.layout = layout
+            settings.wanxiang.prioritizesClassifiers = isOn
+            change(&settings.wanxiang)
+            session.start(settings)
+        }
+        // 9 键的同码词还有“角”，它也是量词，并且更常用。
+        let first = layout == .nine ? ["角", "件"] : ["件"]
+        func isFirst() -> Bool { Array(last.candidates.prefix(first.count)) == first }
+        start(false)
+        let plain = rank(after: ["。"])
+        check("\(layout) 量词优先默认关闭", plain > 0 && rank(after: ["3"]) == plain, "\(plain) \(last.candidates.prefix(6))")
+        start(true)
+        _ = rank(after: ["1", "2"])
+        check("\(layout) 数字后量词优先", isFirst(), "\(last.candidates.prefix(6))")
+        check("\(layout) 没有数字时不调整", rank(after: ["3", "。"]) == plain, "\(last.candidates.prefix(6))")
+        check("\(layout) 删除数字后不调整", rank(after: ["3"], backspace: true) == plain, "\(last.candidates.prefix(6))")
+        start(true) { $0.predictsNextWord = false }
+        _ = rank(after: ["3"])
+        check("\(layout) 只开调频时量词优先", isFirst(), "\(last.candidates.prefix(6))")
+        start(false)
+        check("\(layout) 关闭后恢复", rank(after: ["3"]) == plain, "\(last.candidates.prefix(6))")
+        session.stop()
     }
 }
 
@@ -541,6 +585,7 @@ do {
         try testBusyDictionary()
         testTrackpad()
         try testOptions()
+        try testClassifiers()
         try testPlugin()
         try testContext()
         testSettings()
