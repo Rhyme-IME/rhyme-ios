@@ -7,7 +7,13 @@ public protocol Clipboard: Sendable {
     var changeCount: Int { get }
     /// 不是文字、不应同步或用户拒绝读取时返回 nil。
     func read() -> String?
+    /// `read` 返回 nil 的原因，不能触发询问。
+    func reasonForEmptyRead() -> ClipboardSync.Unsupported
     func write(_ text: String)
+}
+
+extension Clipboard {
+    public func reasonForEmptyRead() -> ClipboardSync.Unsupported { .notText }
 }
 
 /// 通过同步目录中的一个文件与其他设备共用剪贴板，只保留最新一条文字。
@@ -21,6 +27,19 @@ public struct ClipboardSync: Sendable {
         case downloaded
     }
 
+    /// 本机剪贴板有变化，但没有可以上传的文字。
+    public enum Unsupported: Equatable, Sendable {
+        case empty
+        /// 有文字但没有读到，可能是用户或系统不允许。
+        case unreadable
+        case notText
+        case concealed
+        case tooLong
+
+        /// 没有需要保留的内容，或无法确认有，这时照常接收其他设备的。
+        var isReplaceable: Bool { self == .empty || self == .unreadable }
+    }
+
     /// 供同步记录使用，不携带内容。
     public enum Event: Equatable, Sendable {
         case uploaded
@@ -30,7 +49,7 @@ public struct ClipboardSync: Sendable {
         /// 本机刚复制了不能上传的内容，没有用服务器上的覆盖它。
         case keptLocal
         /// 本机新复制的内容不能上传。
-        case unsupported
+        case unsupported(Unsupported)
         case failed(String)
         case recovered
     }
@@ -138,7 +157,7 @@ public struct ClipboardSync: Sendable {
         if hasLocalChange {
             if copied?.changeCount != count {
                 copied = Copied(changeCount: count, text: clipboard.read())
-                if copied?.text.flatMap(Self.encode) == nil { log(.unsupported) }
+                if let reason = unsupported(copied?.text) { log(.unsupported(reason)) }
             }
             if let text = copied?.text, let data = Self.encode(text) {
                 // 重启后计数从头开始，内容没变就不是新复制的。
@@ -151,6 +170,11 @@ public struct ClipboardSync: Sendable {
                     log(.uploaded)
                     return (.uploaded, true)
                 }
+            } else if unsupported(copied?.text)?.isReplaceable == true {
+                hasLocalChange = false
+                // 等待更新期间收起键盘会中断，先记下已经处理过，下次弹出时不再读取和询问。
+                state.changeCount = count
+                try save(state)
             }
         }
         state.changeCount = count
@@ -216,6 +240,12 @@ public struct ClipboardSync: Sendable {
             for count in 1...remotePath.count { try await client.makeDirectory(Array(remotePath.prefix(count))) }
             try await client.upload(data, to: file)
         }
+    }
+
+    private func unsupported(_ text: String?) -> Unsupported? {
+        guard let text else { return clipboard.reasonForEmptyRead() }
+        if text.isEmpty { return .empty }
+        return Self.encode(text) == nil ? .tooLong : nil
     }
 
     private static func encode(_ text: String) -> Data? {

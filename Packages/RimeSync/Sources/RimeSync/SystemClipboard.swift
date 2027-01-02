@@ -16,6 +16,13 @@ public struct SystemClipboard: Clipboard {
         return pasteboard.string
     }
 
+    public func reasonForEmptyRead() -> ClipboardSync.Unsupported {
+        let pasteboard = UIPasteboard.general
+        if pasteboard.numberOfItems == 0 { return .empty }
+        if pasteboard.contains(pasteboardTypes: [Self.concealed]) { return .concealed }
+        return pasteboard.hasStrings ? .unreadable : .notText
+    }
+
     public func write(_ text: String) { UIPasteboard.general.string = text }
 }
 #endif

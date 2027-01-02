@@ -9,14 +9,16 @@ private final class FakeClipboard: Clipboard, @unchecked Sendable {
     private var count = 7
     private var readCount = 0
     private var content: String?
+    private var reason = ClipboardSync.Unsupported.notText
 
     var changeCount: Int { lock.withLock { count } }
     var reads: Int { lock.withLock { readCount } }
     var text: String? { lock.withLock { content } }
 
-    func copy(_ text: String?) {
+    func copy(_ text: String?, reason: ClipboardSync.Unsupported = .notText) {
         lock.withLock {
             content = text
+            self.reason = reason
             count += 1
         }
     }
@@ -30,6 +32,8 @@ private final class FakeClipboard: Clipboard, @unchecked Sendable {
             return content
         }
     }
+
+    func reasonForEmptyRead() -> ClipboardSync.Unsupported { lock.withLock { reason } }
 
     func write(_ text: String) { copy(text) }
 
@@ -108,7 +112,7 @@ struct ClipboardSyncTests {
 
     @Test func 不能上传的内容也不被覆盖() async throws {
         let phone = try Device(remote: remote), pc = try Device(remote: remote)
-        for content in [nil, "", String(repeating: "长", count: ClipboardSync.maxSize / 3 + 1)] {
+        for content in [nil, String(repeating: "长", count: ClipboardSync.maxSize / 3 + 1)] {
             pc.clipboard.copy("电脑 \(UUID())")
             #expect(try await pc.sync.run() == .uploaded)
             phone.clipboard.copy(content)
@@ -120,6 +124,27 @@ struct ClipboardSyncTests {
         pc.clipboard.copy("之后的新内容")
         try await pc.sync.run()
         #expect(try await phone.sync.run() == .downloaded)
+    }
+
+    @Test(arguments: [(nil, .empty), ("", .empty), (nil, .unreadable)] as [(String?, ClipboardSync.Unsupported)])
+    func 剪贴板为空或读不到时照常接收(content: String?, reason: ClipboardSync.Unsupported) async throws {
+        let phone = try Device(remote: remote), pc = try Device(remote: remote)
+        pc.clipboard.copy("来自电脑")
+        try await pc.sync.run()
+        phone.clipboard.copy(content, reason: reason)
+        #expect(try await phone.sync.run() == .downloaded)
+        #expect(phone.clipboard.text == "来自电脑")
+        #expect(phone.events.take() == [.unsupported(reason), .downloaded])
+        // 服务器没有新内容时也要记下已经处理过，不重复读取。
+        phone.clipboard.copy(content, reason: reason)
+        let reads = phone.clipboard.reads
+        for _ in 0..<2 {
+            let task = Task { await phone.sync.watch(retry: .seconds(5)) { _ in } }
+            try await Task.sleep(for: .milliseconds(300))
+            task.cancel()
+            await task.value
+        }
+        #expect(phone.clipboard.reads == reads + 1)
     }
 
     @Test func 重新复制相同内容也会上传() async throws {
@@ -158,7 +183,7 @@ struct ClipboardSyncTests {
         try await pc.sync.run()
         phone.clipboard.copy(nil)
         try await phone.sync.run()
-        #expect(phone.events.take() == [.unsupported, .keptLocal])
+        #expect(phone.events.take() == [.unsupported(.notText), .keptLocal])
         // 收起键盘时正在进行的请求会被取消，不能记成已恢复。时机不固定，所以多试几次。
         for delay in stride(from: 20, through: 120, by: 5) {
             let offline = try Device(remote: remote, root: URL(string: "http://127.0.0.1:1/")!)

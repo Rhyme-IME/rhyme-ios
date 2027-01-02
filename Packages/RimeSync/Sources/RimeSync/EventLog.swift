@@ -29,9 +29,19 @@ public struct EventLog: Sendable {
         case .downloaded: add("服务器 → 手机：已写入剪贴板")
         case .writeFailed: add("服务器 → 手机：已取回，但系统没有接受写入", isFailure: true)
         case .keptLocal: add("服务器 → 手机：有新内容，因手机刚复制了其他内容而跳过", isFailure: true)
-        case .unsupported: add("手机 → 服务器：复制的内容不是文字、过长、保密或不允许读取，没有上传")
+        case .unsupported(let reason): add("手机 → 服务器：\(Self.describe(reason))，没有上传", isFailure: reason == .unreadable)
         case .failed(let reason): add("连接失败：\(reason)", isFailure: true)
         case .recovered: add("连接已恢复")
+        }
+    }
+
+    private static func describe(_ reason: ClipboardSync.Unsupported) -> String {
+        switch reason {
+        case .empty: "剪贴板是空的"
+        case .unreadable: "剪贴板中有文字，但系统没有允许读取"
+        case .notText: "复制的内容不是文字"
+        case .concealed: "复制的内容标记为保密"
+        case .tooLong: "复制的文字过长"
         }
     }
 
