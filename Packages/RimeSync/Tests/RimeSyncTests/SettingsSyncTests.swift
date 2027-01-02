@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import RimeSync
 
-/// 用例与 rime-webdav 的 `internal/settings/settings_test.go` 对应。
+/// 用例与 rhyme-webdav 的 `internal/settings/settings_test.go` 对应。
 struct SettingsMergeTests {
     private func merge(_ local: [String: String], _ state: SettingsSync.Items, _ remote: SettingsSync.Items, now: Int64 = 100,
                        accepts: (String, String) -> Bool = { _, _ in true }) -> (merged: SettingsSync.Items, changes: [String: String]) {

@@ -65,7 +65,7 @@ public struct WebDAVClient: Sendable {
     /// 下载与 `version` 不同的内容。服务器不提供 ETag 时每次都会下载。
     ///
     /// - Parameter wait: 没有变化时，请求服务器最多等待这么多秒，有更新就立即返回。
-    ///   只有 rime-webdav 支持，其他服务器会忽略并立即返回。
+    ///   只有 rhyme-webdav 支持，其他服务器会忽略并立即返回。
     func download(_ path: [String], ifChangedFrom version: String?, wait: Int?) async throws -> Change {
         var request = request("GET", url(path, isDirectory: false))
         if let version { request.setValue(version, forHTTPHeaderField: "If-None-Match") }

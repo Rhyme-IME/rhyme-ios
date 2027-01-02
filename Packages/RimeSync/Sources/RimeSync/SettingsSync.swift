@@ -1,6 +1,6 @@
 import Foundation
 
-/// 在多台设备之间双向同步万象的输入习惯。规则与 rime-webdav 的 `internal/settings` 一致，修改时两边都要检查。
+/// 在多台设备之间双向同步万象的输入习惯。规则与 rhyme-webdav 的 `internal/settings` 一致，修改时两边都要检查。
 ///
 /// 每台设备只写自己目录中的一份设置，逐项带有修改时间，合并时取最新的一项。
 public enum SettingsSync {

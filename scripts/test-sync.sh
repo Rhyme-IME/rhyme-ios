@@ -1,7 +1,7 @@
 #!/bin/bash
 # 启动临时 WebDAV 服务并运行同步模块测试。
 # 用法：scripts/test-sync.sh [apache|wsgidav|rime]
-# rime 使用环境变量 RIME_WEBDAV 指向的 rime-webdav 仓库，需要安装 Go。
+# rime 使用环境变量 RIME_WEBDAV 指向的 rhyme-webdav 仓库，需要安装 Go。
 set -euo pipefail
 
 server=${1:-apache}
@@ -63,7 +63,7 @@ EOF
     uvx --from wsgidav --with cheroot wsgidav --config "$work/wsgidav.yaml" > "$work/error.log" 2>&1 &
     ;;
   rime)
-    (cd "${RIME_WEBDAV:?需要设置为 rime-webdav 仓库的路径}" && go build -o "$work/server" ./cmd/server)
+    (cd "${RIME_WEBDAV:?需要设置为 rhyme-webdav 仓库的路径}" && go build -o "$work/server" ./cmd/server)
     password=test-only
     DATA_DIR="$work/data" LISTEN_ADDR="127.0.0.1:$port" DAV_USERNAME=test DAV_PASSWORD=$password "$work/server" > "$work/error.log" 2>&1 &
     export WEBDAV_WAITS=1

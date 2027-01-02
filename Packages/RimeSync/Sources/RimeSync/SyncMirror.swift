@@ -107,7 +107,7 @@ public struct SyncMirror: Sendable {
         return uploaded
     }
 
-    /// 本机的显示名称，没有设置时为空。rime-webdav 的网页和电脑端读写同一个文件。
+    /// 本机的显示名称，没有设置时为空。rhyme-webdav 的网页和电脑端读写同一个文件。
     public func name() async throws -> String {
         do {
             let text = String(decoding: try await client.download(remotePath + [deviceID, Self.nameFile]), as: UTF8.self)
@@ -162,7 +162,7 @@ public struct SyncMirror: Sendable {
     }
 
     private static let nameFile = "device-name.txt"
-    /// 与 rime-webdav 的限制一致，按 Unicode 码位计算。
+    /// 与 rhyme-webdav 的限制一致，按 Unicode 码位计算。
     private static let maxNameLength = 40
     private static let snapshotSuffix = ".userdb.txt"
 

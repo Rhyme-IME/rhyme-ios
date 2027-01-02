@@ -16,7 +16,7 @@ iOS 输入法，使用 Rime 引擎：主 App 负责设置和 WebDAV 同步，键
 
 | 用途 | 命令 |
 | --- | --- |
-| 同步测试（真实 WebDAV 服务） | `scripts/test-sync.sh apache`、`scripts/test-sync.sh wsgidav`；测试剪贴板实时送达用 `RIME_WEBDAV=<rime-webdav 仓库> scripts/test-sync.sh rime` |
+| 同步测试（真实 WebDAV 服务） | `scripts/test-sync.sh apache`、`scripts/test-sync.sh wsgidav`；测试剪贴板实时送达用 `RIME_WEBDAV=<rhyme-webdav 仓库> scripts/test-sync.sh rime` |
 | 预编译词库并测试引擎 | `scripts/prepare-schema.sh` |
 | 没有 Xcode 时检查类型 | `scripts/typecheck.sh` |
 | 编译 librime | `scripts/build-librime.sh [iphoneos] [iphonesimulator] [macosx]` |
@@ -37,7 +37,7 @@ IPA 由 `.github/workflows/build.yml` 构建。推送会取消同一分支上正
 - 传给 librime 的路径必须是绝对路径，万象的 Lua 脚本会直接拼接。
 - App Group 组名在运行时由 `Storage` 读取，侧载工具会改写它，不要直接使用声明值。
 - 万象的个性化选项集中在 `Shared/WanxiangOptions.swift`，由 `RimeEngine.open` 应用：运行时开关用 `set_option`，写在方案里的配置在载入方案前改内存副本，都不需要重新部署。新增选项前先用真实引擎确认它在手机键盘上有效果，并在 `Engine/Tests` 的 `testOptions` 中验证。
-- 与电脑共用的万象设置由 `WanxiangOptions.syncValues` 和 `apply` 转换，名称和取值与 rime-webdav 的 `internal/settings/config.go` 一致；合并规则在 `SettingsSync`，与 `internal/settings/settings.go` 一致。修改时两边都要检查。新增选项时，只有电脑上也有同样效果的才加入。
+- 与电脑共用的万象设置由 `WanxiangOptions.syncValues` 和 `apply` 转换，名称和取值与 rhyme-webdav 的 `internal/settings/config.go` 一致；合并规则在 `SettingsSync`，与 `internal/settings/settings.go` 一致。修改时两边都要检查。新增选项时，只有电脑上也有同样效果的才加入。
 - 万象设置同步的开关是 `SyncService.syncsSettings`，默认关闭，关闭时不联网读写设置，也不显示同步标记。
 - 设置逐项带修改时间。时间为 0 是从未修改过的初始值，不能上传，也不显示同步标记。
 - 模糊音需要单独的拼音索引，由 `RimeEngine.buildPrism` 在设备上生成到用户目录。`user_dict` 仍是 `wanxiang`，不影响词库互通。
@@ -52,7 +52,7 @@ IPA 由 `.github/workflows/build.yml` 构建。推送会取消同一分支上正
 - 展开候选的动画按 `Reference` 的 `testExpandAnimation` 录像还原：0.25 秒，一行候选滑到网格位置，其余各行随下边缘露出，按键淡出。`CandidateBar` 始终占满展开后的范围，收起时靠 `point(inside:)` 把下方的触摸留给按键。
 - 触发范围以 `Reference` 中 `testTouchAreas` 的逐点实测为准。系统会丢掉落在扩展全透明像素上的触摸，所以可触摸区域必须垫 `UIColor.touchable`，不能改回透明。
 - 键盘扩展只有剪贴板同步会联网。账号经 `ClipboardAccess` 放进以 App Group 命名的钥匙串分组，只在用户打开开关时存在，关闭后立即删除；不要写进共享容器的文件，也不要用于其他功能。
-- 剪贴板只有 `<同步目录>/clipboard.txt` 一个文件，是“只写本机设备目录”的唯一例外。规则与 rime-webdav 的 `internal/mirror/clipboard.go` 一致，修改时两边都要检查。状态文件和日志只能记录摘要，不能记录原文。实时送达依靠 rime-webdav 的长轮询（`Prefer: wait=秒数`），其他服务器没有返回 `Preference-Applied` 时按间隔检查。
+- 剪贴板只有 `<同步目录>/clipboard.txt` 一个文件，是“只写本机设备目录”的唯一例外。规则与 rhyme-webdav 的 `internal/mirror/clipboard.go` 一致，修改时两边都要检查。状态文件和日志只能记录摘要，不能记录原文。实时送达依靠 rhyme-webdav 的长轮询（`Prefer: wait=秒数`），其他服务器没有返回 `Preference-Applied` 时按间隔检查。
 - 短信验证码由快捷指令交给 `SyncCodeIntent`，在后台的主 App 进程中运行。后台不能读写 `UIPasteboard`，所以只上传，不改动 `clipboard-state.json`。识别规则在 `VerificationCode`，调整时把出错的短信改写后加进 `VerificationCodeTests`，不要提交真实验证码。
 - 剪贴板同步记录由 `EventLog` 写入 `clipboard-log.jsonl`，键盘和主 App 都会追加。只写时间、方向和结果，连内容长度也不写。引擎测试编译 `Shared/` 时没有 `RimeSync` 模块，依赖它的代码不要放进 `Shared/`。
 - 读取 `UIPasteboard` 的内容可能弹出系统询问并阻塞，不能放在主线程；先比较 `changeCount`，没有变化就不读取。
@@ -63,5 +63,5 @@ IPA 由 `.github/workflows/build.yml` 构建。推送会取消同一分支上正
 ## 数据安全
 
 - 词库同步只写入本机设备目录，不修改、不删除其他设备的快照；`WebDAVClient` 不提供删除接口。
-- 设备 ID 是服务器上的目录名，修改后旧目录会变成一台多余的设备。显示名称另存在设备目录的 `device-name.txt`，rime-webdav 的网页和电脑端读写同一个文件，格式和长度限制要保持一致。
+- 设备 ID 是服务器上的目录名，修改后旧目录会变成一台多余的设备。显示名称另存在设备目录的 `device-name.txt`，rhyme-webdav 的网页和电脑端读写同一个文件，格式和长度限制要保持一致。
 - 引擎不写日志文件，避免在设备上留下输入内容。
