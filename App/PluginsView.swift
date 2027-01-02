@@ -22,7 +22,7 @@ struct PluginsView: View {
                 }
             }
             if plugins.isEmpty { Text("没有内置插件").foregroundStyle(.secondary) }
-            Section {} footer: { Text("更改在下次弹出键盘时生效，只保存在本机。") }
+            Section {} footer: { Text("插件设置只保存在本机。") }
         }
         .navigationTitle("插件")
     }

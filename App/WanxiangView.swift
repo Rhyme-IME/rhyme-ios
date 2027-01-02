@@ -41,15 +41,15 @@ struct WanxiangView: View {
             } header: {
                 Text("个人习惯")
             } footer: {
-                Text("个人上下文调频根据上文调整候选顺序。上文最大长度是联想和调频参考的汉字数，默认 8 字，上一个词超过这个长度时不参考。关闭个人词库后，不再使用也不再记录输入习惯，已有的词库不会删除。")
+                Text("上文最大长度是联想和调频参考的汉字数，上一个词超过时不参考。关闭个人词库后不再记录输入习惯，已有的词库保留。")
             }
 
             Section {
                 Toggle(isOn: $settings.wanxiang.ranksByModel) { label("语言模型调频", WanxiangOptions.SyncKey.model) }
             } footer: {
                 Text(model.isEnabled
-                    ? "用语言模型判断与上一个词的搭配，例如“吃”之后输入 fan，首选为“饭”。"
-                    : "需要先在“语言模型”中下载并启用模型，目前不起作用。")
+                    ? "根据上一个词调整候选，例如“吃”之后输入 fan，首选为“饭”。"
+                    : "需要先在“语言模型”中下载并启用模型。")
             }
 
             Section {
@@ -82,7 +82,7 @@ struct WanxiangView: View {
                 } header: {
                     Text("混合编码")
                 } footer: {
-                    Text("收录“T恤”“卡拉OK”“3D打印”等中英文、数字混合的词。自动补全在编码没有输完时就显示这些词。")
+                    Text("例如“T恤”“卡拉OK”“3D打印”。")
                 }
 
                 Section("英文") {
@@ -103,11 +103,10 @@ struct WanxiangView: View {
                     }
             } footer: {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("更改在下次弹出键盘时生效。")
                     if !sync.isConfigured || !sync.syncsSettings {
-                        Text("这些设置只保存在本机。需要与电脑共用时，在“WebDAV 同步”中打开“同步万象设置”。")
+                        Text("在“WebDAV 同步”中打开“同步万象设置”后，可与电脑共用。")
                     } else {
-                        Text("带有 \(Image(systemName: SyncLabel.symbol)) 标记的选项已与电脑同步，在任意一台设备上修改后，其他设备同步时更新。没有标记的选项只保存在本机，或尚未同步。")
+                        Text("带有 \(Image(systemName: SyncLabel.symbol)) 标记的选项已与电脑同步。")
                     }
                     if let message = sync.settingsError {
                         Text("设置同步失败：\(message)").foregroundStyle(.red)
@@ -160,7 +159,7 @@ private struct FuzzyView: View {
                     }
                 }
             } footer: {
-                Text("打开后，两种读音可以互相代替，重码随之增多。")
+                Text("打开的越多，重码越多。")
             }
         }
         .navigationTitle("模糊音")

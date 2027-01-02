@@ -62,7 +62,7 @@ struct SettingsView: View {
             } header: {
                 Text("启用键盘")
             } footer: {
-                Text("路径：设置 → 通用 → 键盘 → 键盘 → 添加新键盘 → 韵。添加后点按“韵”，打开“允许完全访问”。未打开时，键盘读不到同步的词库。")
+                Text("设置 → 通用 → 键盘 → 键盘 → 添加新键盘 → 韵。添加后点按“韵”，打开“允许完全访问”，否则键盘读不到同步的词库。")
             }
 
             Section("键盘布局") {
@@ -91,7 +91,7 @@ struct SettingsView: View {
             } header: {
                 Text("反馈")
             } footer: {
-                Text("需要打开“允许完全访问”。更改在下次弹出键盘时生效。震动强度共 5 档，调节时会按所选强度震动一次。")
+                Text("需要打开“允许完全访问”。")
             }
 
             Section {
@@ -113,7 +113,7 @@ struct SettingsView: View {
             } header: {
                 Text("实验功能")
             } footer: {
-                Text("用于避免键盘未收起就切换 App 后，键盘顶部多出留白。下次弹出键盘时生效。底边上滑或 App 失去活跃状态时会尝试收起键盘。取消切换或打开控制中心也可能触发，返回后可能需要重新点按输入框。此功能不保证消除顶部留白。")
+                Text("减少切换 App 后键盘顶部多出的留白，不保证完全消除。取消切换或打开控制中心时，键盘也可能收起。")
             }
 
             Section {
@@ -177,7 +177,7 @@ struct SyncView: View {
                 Text("服务器")
             } footer: {
                 if sync.configuration.isPlainHTTP {
-                    Text("HTTP 连接不加密，账号和词库会以明文传输，只适合在可信的局域网中使用。")
+                    Text("HTTP 连接不加密，账号和词库以明文传输，只适合可信的局域网。")
                 }
             }
 
@@ -200,7 +200,7 @@ struct SyncView: View {
                         .accessibilityIdentifier("rename-error")
                 }
             } footer: {
-                Text("只用于显示，与 rhyme-webdav 网页中的设备名称相同。在网页中修改后，本机下次同步时更新。")
+                Text("只用于显示，与 rhyme-webdav 网页中的设备名称相同。")
             }
 
             Section {
@@ -213,7 +213,7 @@ struct SyncView: View {
                         .multilineTextAlignment(.trailing)
                 }
             } footer: {
-                Text("同步目录对应 PC 端 installation.yaml 中的 sync_dir。设备 ID 对应 installation_id，每台设备必须不同。修改设备 ID 后，服务器上会新建一个目录，原目录仍然保留。")
+                Text("对应 PC 端 installation.yaml 中的 sync_dir 和 installation_id。每台设备的 ID 必须不同，修改后服务器上会新建目录，原目录保留。")
             }
 
             Section {
@@ -223,7 +223,7 @@ struct SyncView: View {
                 .disabled(!sync.isConfigured)
                 status
             } footer: {
-                Text("打开 App 时会自动同步。PC 端需要先执行一次“用户资料同步”，词库才会出现在同步目录中。")
+                Text("打开 App 时自动同步。PC 端需要先执行一次“用户资料同步”。")
             }
 
             Section {
@@ -235,7 +235,7 @@ struct SyncView: View {
             } header: {
                 Text("万象设置")
             } footer: {
-                Text("与电脑共用模糊音、上下文调频等设置，以最后修改的为准。首次打开时，本机的对应选项会改为电脑上的设置。电脑的 RimeSync 中也需要打开同名开关。")
+                Text("与电脑共用模糊音、上下文调频等设置，以最后修改的为准，首次打开时采用电脑上的设置。电脑的 RimeSync 中也需要打开同名开关。")
             }
 
             Section {
@@ -253,7 +253,7 @@ struct SyncView: View {
             } header: {
                 Text("剪贴板")
             } footer: {
-                Text("“韵”键盘弹出期间，实时上传本机新复制的文字，并取回其他设备最新复制的文字，取回后可直接粘贴。键盘收起后停止。实时取回需要新版 rhyme-webdav 服务端，连接其他 WebDAV 服务时每 5 秒检查一次。需要打开“允许完全访问”。系统询问是否允许粘贴时，需要选择允许；可在系统设置的“韵”页面中把“从其他 App 粘贴”改为“允许”。\n\n服务器上只保留最新一条，以明文存放。复制的密码和验证码也可能被上传。打开后，键盘会保存服务器账号并连接该服务器；关闭后，键盘中的账号随即删除，服务器上的最后一条仍然保留。")
+                Text("“韵”键盘弹出期间，与其他设备互传新复制的文字。需要打开“允许完全访问”，并在系统设置的“韵”页面中把“从其他 App 粘贴”改为“允许”，否则系统会反复询问。实时取回需要新版 rhyme-webdav 服务端，其他服务每 5 秒检查一次。\n\n复制的密码和验证码也可能被上传。服务器以明文保存最新一条，关闭同步后仍然保留。打开期间，键盘会保存服务器账号。")
             }
 
             if sync.syncsClipboard {
@@ -268,7 +268,7 @@ struct SyncView: View {
                 } header: {
                     Text("短信验证码")
                 } footer: {
-                    Text("收到短信时取出验证码并上传，其他设备可直接粘贴，不需要弹出键盘。下载后打开文件，添加到“快捷指令”即可，触发条件已包含在内，需要 iOS 27。添加后在快捷指令中确认自动化已打开、“运行前确认”已关闭，并在隐私设置中允许锁定时运行。\n\n没有找到验证码的短信不会上传。手机重启后需要先解锁一次。")
+                    Text("收到短信后自动上传验证码，不需要弹出键盘。需要 iOS 27。打开下载的文件，添加到“快捷指令”，确认自动化已打开、“运行前确认”已关闭，并在隐私设置中允许锁定时运行。\n\n没有验证码的短信不会上传。手机重启后需要先解锁一次。")
                 }
             }
         }
@@ -287,7 +287,7 @@ struct SyncView: View {
                 Task { await sync.rename(newName) }
             }
         } message: {
-            Text("最多 40 个字符。留空时显示设备 ID。")
+            Text("最多 40 个字符。")
         }
         .onDisappear { try? sync.saveConfiguration() }
     }
@@ -341,7 +341,7 @@ struct ModelView: View {
                     Text(message).foregroundStyle(.red)
                 }
             } footer: {
-                Text("万象语法模型用于改善长句的候选排序。开关在下次弹出键盘时生效，不影响个人词库。")
+                Text("改善长句的候选排序，不影响个人词库。")
             }
         }
         .navigationTitle("语言模型")
