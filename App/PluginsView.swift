@@ -38,7 +38,7 @@ struct PluginView: View {
 
     var body: some View {
         let setting = Binding { settings.plugins[plugin.id] ?? PluginSettings() } set: { settings.plugins[plugin.id] = $0 }
-        Page {
+        Page(startsWithTitle: false) {
             Card {
                 Toggle(isOn: setting.isEnabled) { RowLabel(title: "启用插件", detail: "版本 \(plugin.version)") }
             } note: {
@@ -91,7 +91,7 @@ private struct PluginOptionRow: View {
                 TextField(option.title, text: text, prompt: Text(option.placeholder ?? ""), axis: .vertical)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-                    .font(.subheadline.monospaced())
+                    .font(.body.monospaced())
                     .foregroundStyle(Theme.accent)
                     .padding(.horizontal, 11)
                     .padding(.vertical, 9)

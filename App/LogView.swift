@@ -39,7 +39,7 @@ struct LogView: View {
 
     var body: some View {
         let shown = shown
-        Page {
+        Page(startsWithTitle: false) {
             Card {
                 ChoiceRow(title: "来源", selection: $source, options: [(nil, "全部")] + Source.allCases.map { ($0, $0.rawValue) })
                 Toggle(isOn: $onlyProblems) { RowLabel(title: "只看异常") }
@@ -76,14 +76,15 @@ struct LogView: View {
                             Text(Self.time(row.entry)).monospacedDigit().foregroundStyle(Theme.muted)
                             Text(row.source.rawValue).foregroundStyle(row.entry.isFailure ? Theme.danger : Theme.success)
                         }
-                        .font(.caption)
-                        Text(row.entry.text).font(.footnote).foregroundStyle(row.entry.isFailure ? Theme.danger : Theme.ink)
+                        .font(.footnote)
+                        Text(row.entry.text).foregroundStyle(row.entry.isFailure ? Theme.danger : Theme.ink)
                     }
                     .padding(.vertical, 13)
                     .accessibilityElement(children: .combine)
                 }
             }
             .cardBackground()
+            .cardSpacing()
         }
         .pageTitle("日志")
         .onAppear(perform: load)

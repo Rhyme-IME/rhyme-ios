@@ -5,7 +5,7 @@ struct AboutView: View {
     private let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
 
     var body: some View {
-        Page {
+        Page(startsWithTitle: false) {
             VStack(spacing: 6) {
                 Logo(size: 66)
                     .shadow(color: Theme.primary.opacity(0.25), radius: 10, y: 6)
@@ -28,7 +28,8 @@ struct AboutView: View {
                     .accessibilityHidden(true)
             }
             .background(RadialGradient(colors: [Theme.sub, Theme.soft], center: UnitPoint(x: 0.5, y: 0.15), startRadius: 0, endRadius: 210))
-            .clipShape(.rect(cornerRadius: 16, style: .continuous))
+            .clipShape(.rect(cornerRadius: Metrics.cornerRadius, style: .continuous))
+            .cardSpacing()
 
             Card("项目与支持") {
                 link("源代码", "chevron.left.forwardslash.chevron.right", "https://github.com/Rhyme-IME/rhyme-ios")
@@ -42,7 +43,7 @@ struct AboutView: View {
             }
 
             Text("© 2026 Sor85 · GPL-3.0 许可")
-                .font(.caption)
+                .font(.footnote)
                 .foregroundStyle(Theme.muted)
                 .frame(maxWidth: .infinity)
         }

@@ -30,18 +30,32 @@ enum Theme {
 
 // MARK: 页面和卡片
 
-/// 一页设置：纵向排列的卡片。
+/// 卡片和控件的尺寸，与 iOS 27 系统设置列表的实测值一致，只有颜色和样式是自绘的。
+enum Metrics {
+    static let margin: CGFloat = 16
+    static let rowHeight: CGFloat = 52
+    /// 等于行高的一半，所以只有一行的卡片呈胶囊形。
+    static let cornerRadius: CGFloat = 26
+    static let headerHeight: CGFloat = 40
+    /// 没有标题或说明的一侧与相邻卡片的距离，两侧相加为 35。
+    static let gap: CGFloat = 17.5
+    static let controlHeight: CGFloat = 32
+    static let stepWidth: CGFloat = 47
+}
+
+/// 一页设置：纵向排列的卡片，间距由卡片自己留出。
 struct Page<Content: View>: View {
+    /// 第一张卡片没有标题时，要与标题栏多留一些距离。
+    var startsWithTitle = true
     @ViewBuilder var content: Content
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 19) { content }
-                .padding(.horizontal, 15)
-                .padding(.top, 6)
-                .padding(.bottom, 22)
+            VStack(alignment: .leading, spacing: 0) { content }
+                .padding(.horizontal, Metrics.margin)
+                .padding(.top, startsWithTitle ? 0 : Metrics.gap)
+                .padding(.bottom, 8)
         }
-        .font(.subheadline)
         .foregroundStyle(Theme.ink)
         .background(Theme.background.ignoresSafeArea())
     }
@@ -72,12 +86,14 @@ struct Card<Content: View, Note: View>: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: 0) {
             if let title {
                 Text(title)
-                    .font(.footnote.weight(.medium))
+                    .font(.headline)
                     .foregroundStyle(Theme.muted)
-                    .padding(.leading, 6)
+                    .padding(.horizontal, Metrics.margin)
+                    .padding(.vertical, 6)
+                    .frame(minHeight: Metrics.headerHeight)
                     .accessibilityAddTraits(.isHeader)
             }
             VStack(spacing: 0) {
@@ -85,22 +101,27 @@ struct Card<Content: View, Note: View>: View {
                     ForEach(rows) { row in
                         if row.id != rows.first?.id { Line() }
                         row
-                            .padding(.vertical, 8)
-                            .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
+                            .padding(.vertical, 10)
+                            .frame(maxWidth: .infinity, minHeight: Metrics.rowHeight, alignment: .leading)
                     }
                 }
             }
             .cardBackground()
-            // 说明可能随状态消失，没有内容时不留间距。
+            // 说明可能随状态消失，这时只留卡片之间的距离。
             Group(subviews: note) { notes in
-                if !notes.isEmpty {
+                if notes.isEmpty {
+                    Color.clear.frame(height: Metrics.gap)
+                } else {
                     VStack(alignment: .leading, spacing: 4) { notes }
-                        .font(.caption)
+                        .font(.footnote)
                         .foregroundStyle(Theme.muted)
-                        .padding(.horizontal, 6)
+                        .padding(.horizontal, Metrics.margin)
+                        .padding(.top, 8)
+                        .padding(.bottom, 6)
                 }
             }
         }
+        .padding(.top, title == nil ? Metrics.gap : 0)
     }
 }
 
@@ -112,12 +133,17 @@ extension Card where Note == EmptyView {
 
 extension View {
     func cardBackground() -> some View {
-        padding(.horizontal, 15).background(Theme.card, in: .rect(cornerRadius: 16, style: .continuous))
+        padding(.horizontal, Metrics.margin).background(Theme.card, in: .rect(cornerRadius: Metrics.cornerRadius, style: .continuous))
     }
+
+    /// 不用 `Card` 的区域与相邻卡片的距离。
+    func cardSpacing() -> some View { padding(.vertical, Metrics.gap) }
 }
 
 struct Line: View {
-    var body: some View { Rectangle().fill(Theme.line).frame(height: 1).accessibilityHidden(true) }
+    @Environment(\.displayScale) private var displayScale
+
+    var body: some View { Rectangle().fill(Theme.line).frame(height: 1 / displayScale).accessibilityHidden(true) }
 }
 
 /// 沿用程序图标。
@@ -149,12 +175,12 @@ struct RowLabel: View {
                 Text(title)
                 if isSynced {
                     Image(systemName: Self.syncSymbol)
-                        .font(.caption)
+                        .font(.footnote)
                         .foregroundStyle(Theme.accent)
                         .accessibilityLabel("已同步")
                 }
             }
-            if let detail { Text(detail).font(.caption).foregroundStyle(Theme.muted) }
+            if let detail { Text(detail).font(.subheadline).foregroundStyle(Theme.muted) }
         }
         .opacity(isEnabled ? 1 : 0.42)
     }
@@ -198,7 +224,6 @@ struct ValueRow: View {
     var body: some View {
         SettingRow(title) {
             Text(value)
-                .font(.footnote)
                 .foregroundStyle(Theme.muted)
                 .accessibilityLabel(title)
                 .accessibilityValue(value)
@@ -226,7 +251,7 @@ struct FieldRow: View {
             }
             .multilineTextAlignment(typeSize.isAccessibilitySize ? .leading : .trailing)
             .foregroundStyle(Theme.accent)
-            .frame(minHeight: 34)
+            .frame(minHeight: Metrics.controlHeight)
             .opacity(isEnabled ? 1 : 0.42)
         }
     }
@@ -254,7 +279,7 @@ struct JumpLabel: View {
     var isSynced = false
     var isExternal = false
     @Environment(\.isEnabled) private var isEnabled
-    @ScaledMetric(relativeTo: .subheadline) private var iconWidth = 20
+    @ScaledMetric(relativeTo: .body) private var iconWidth = 24
 
     var body: some View {
         // 名称由 RowLabel 自己变灰。
@@ -271,22 +296,22 @@ struct JumpLabel: View {
             }
             RowLabel(title: title, detail: detail, isSynced: isSynced)
             Spacer(minLength: 8)
-            if !value.isEmpty { Text(value).font(.footnote).foregroundStyle(Theme.muted).opacity(opacity) }
+            if !value.isEmpty { Text(value).foregroundStyle(Theme.muted).opacity(opacity) }
             Image(systemName: isExternal ? "arrow.up.right" : "chevron.right")
-                .font(.footnote)
+                .font(.footnote.weight(.semibold))
                 .foregroundStyle(Theme.muted)
                 .opacity(opacity)
                 .accessibilityHidden(true)
         }
         .foregroundStyle(Theme.ink)
-        .frame(minHeight: 34)
+        .frame(minHeight: Metrics.controlHeight)
         .contentShape(.rect)
     }
 }
 
 // MARK: 控件
 
-/// 卡片里的小按钮。
+/// 卡片里的小按钮，高度与系统的步进器相同。
 struct ActionStyle: ButtonStyle {
     enum Kind { case normal, primary, danger }
 
@@ -294,17 +319,17 @@ struct ActionStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        let shape = Capsule()
         configuration.label
-            .font(.footnote.weight(kind == .primary ? .semibold : .regular))
+            .font(.subheadline.weight(kind == .primary ? .semibold : .regular))
             .foregroundStyle(kind == .primary ? .white : kind == .danger ? Theme.danger : Theme.ink)
-            .padding(.horizontal, 13)
-            .padding(.vertical, 7)
-            .frame(minHeight: 36)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 5)
+            .frame(minHeight: Metrics.controlHeight)
             .background(kind == .primary ? Theme.primary : Theme.background, in: shape)
             .overlay { if kind != .primary { shape.strokeBorder(Theme.line) } }
-            // 按钮高 36，触摸范围补到 44。
-            .contentShape(Rectangle().inset(by: -4))
+            // 按钮高 32，触摸范围补到 44。
+            .contentShape(Rectangle().inset(by: -6))
             .opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.42)
     }
 }
@@ -336,7 +361,7 @@ struct ChoiceRow<Value: Hashable>: View {
                     Image(systemName: "chevron.down").font(.caption.weight(.semibold))
                 }
                 .foregroundStyle(Theme.accent)
-                .frame(minHeight: 34)
+                .frame(minHeight: Metrics.controlHeight)
                 .contentShape(.rect)
             }
             .accessibilityLabel(isSynced ? "\(title)，已同步" : title)
@@ -345,23 +370,25 @@ struct ChoiceRow<Value: Hashable>: View {
     }
 }
 
+/// 加减按钮，数值显示在左侧，尺寸与系统的步进器相同。
 struct StepControl: View {
     let title: String
     @Binding var value: Int
     let range: ClosedRange<Int>
     var unit = ""
     @Environment(\.isEnabled) private var isEnabled
-    @ScaledMetric(relativeTo: .footnote) private var valueWidth = 38
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
-        HStack(spacing: 0) {
-            button("minus", -1)
-            Text("\(value)\(unit)").font(.footnote.monospacedDigit()).frame(minWidth: valueWidth)
-            button("plus", 1)
+        HStack(spacing: 8) {
+            Text("\(value)\(unit)").monospacedDigit().foregroundStyle(Theme.muted)
+            HStack(spacing: 0) {
+                button("minus", -1)
+                button("plus", 1)
+            }
+            .overlay { Theme.line.frame(width: 1, height: 20) }
+            .background(Theme.background, in: .capsule)
+            .overlay { Capsule().strokeBorder(Theme.line) }
         }
-        .background(Theme.background, in: shape)
-        .overlay { shape.strokeBorder(Theme.line) }
         .opacity(isEnabled ? 1 : 0.42)
         .accessibilityRepresentation {
             Stepper(title, value: $value, in: range).accessibilityValue("\(value)\(unit)")
@@ -374,9 +401,9 @@ struct StepControl: View {
             value = min(max(value + step, range.lowerBound), range.upperBound)
         } label: {
             Image(systemName: symbol)
-                .font(.footnote)
-                .frame(width: 36, height: 36)
-                .contentShape(.rect)
+                .font(.body.weight(.medium))
+                .frame(width: Metrics.stepWidth, height: Metrics.controlHeight)
+                .contentShape(Rectangle().inset(by: -6))
                 .opacity(isAllowed ? 1 : 0.35)
         }
         .buttonStyle(.plain)

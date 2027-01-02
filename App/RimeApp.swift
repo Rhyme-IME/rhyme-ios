@@ -70,21 +70,24 @@ struct BasicView: View {
     @Binding var settings: KeyboardSettings
     let storage: Storage
     @Environment(\.openURL) private var openURL
+    @State private var trial = ""
+    @FocusState private var isTrying: Bool
     /// 试震时要持有到震动结束。
     @State private var haptics: KeyHaptics?
 
     var body: some View {
-        Page {
+        Page(startsWithTitle: storage.isShared) {
             if !storage.isShared {
                 VStack(alignment: .leading, spacing: 4) {
-                    Label("缺少 App Group 权限", systemImage: "exclamationmark.triangle.fill").font(.subheadline.bold())
-                    Text("签名中没有 App Group，键盘无法读取同步后的词库。重新签名时需要保留 App Group 权限。").font(.footnote)
+                    Label("缺少 App Group 权限", systemImage: "exclamationmark.triangle.fill").font(.headline)
+                    Text("签名中没有 App Group，键盘无法读取同步后的词库。重新签名时需要保留 App Group 权限。").font(.subheadline)
                 }
                 .foregroundStyle(Theme.danger)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(14)
-                .background(Theme.soft, in: .rect(cornerRadius: 16, style: .continuous))
+                .padding(Metrics.margin)
+                .background(Theme.soft, in: .rect(cornerRadius: Metrics.cornerRadius, style: .continuous))
                 .accessibilityElement(children: .combine)
+                .cardSpacing()
             }
 
             Card("启用键盘") {
@@ -103,8 +106,11 @@ struct BasicView: View {
                     LayoutButton(title: "拼音 26 键", rows: [10, 9, 7], keyWidth: 5, layout: .full, selection: $settings.layout)
                     LayoutButton(title: "拼音 9 键", rows: [3, 3, 3], keyWidth: 20, layout: .nine, selection: $settings.layout)
                 }
-                .padding(.vertical, 4)
-                NavigationLink { TrialView(layout: $settings.layout) } label: { JumpLabel(title: "试输入") }
+                .padding(.vertical, 6)
+                TextField("试输入", text: $trial, axis: .vertical)
+                    .focused($isTrying)
+                    .frame(minHeight: Metrics.controlHeight)
+                    .accessibilityIdentifier("trial")
             }
 
             Card("反馈") {
@@ -115,10 +121,11 @@ struct BasicView: View {
                             Slider(value: hapticLevel, in: Double(KeyboardSettings.hapticLevels.lowerBound)...Double(KeyboardSettings.hapticLevels.upperBound), step: 1) {
                                 Text("震动强度")
                             }
-                            .frame(maxWidth: 170)
+                            .frame(maxWidth: 212)
                             .accessibilityValue("第 \(settings.hapticLevel) 档")
-                            Text("\(settings.hapticLevel)").monospacedDigit().accessibilityHidden(true)
+                            Text("\(settings.hapticLevel)").monospacedDigit().foregroundStyle(Theme.muted).accessibilityHidden(true)
                         }
+                        .padding(.vertical, 5)
                     }
                 }
             } note: {
@@ -132,6 +139,8 @@ struct BasicView: View {
             }
         }
         .tabTitle("基础设置")
+        // 键盘只在弹出时读取布局，切换后要先收起。
+        .onChange(of: settings.layout) { isTrying = false }
     }
 
     private var hapticLevel: Binding<Double> {
@@ -185,37 +194,6 @@ private struct LayoutButton: View {
         .buttonStyle(.plain)
         .accessibilityLabel(title)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-}
-
-/// 用真实的键盘试打。
-struct TrialView: View {
-    @Binding var layout: KeyboardSettings.Layout
-    @State private var text = ""
-    @FocusState private var isFocused: Bool
-
-    var body: some View {
-        Page {
-            Card {
-                TextField("试输入", text: $text, axis: .vertical)
-                    .font(.title3)
-                    .lineLimit(3...)
-                    .focused($isFocused)
-                    .padding(.vertical, 6)
-                    .accessibilityIdentifier("trial")
-            } note: {
-                Text(layout == .full ? "示例：nihao、yun" : "示例：64426、986")
-            }
-            // 键盘只在弹出时读取布局，所以切换时先收起。
-            Button(layout == .full ? "换用 9 键" : "换用 26 键") {
-                isFocused = false
-                layout = layout == .full ? .nine : .full
-            }
-            .buttonStyle(.action)
-            .frame(maxWidth: .infinity)
-        }
-        .pageTitle("试输入")
-        .onAppear { isFocused = true }
     }
 }
 
@@ -316,7 +294,7 @@ struct SyncView: View {
                         ValueRow(title: "当前包名", value: bundle)
                             .textSelection(.enabled)
                         Text("重新签名时包名已改变，下载的快捷指令可能找不到“韵”。需要在快捷指令中删除原动作，重新添加“韵”的“同步短信验证码”，并把“短信”设为“快捷指令输入”。")
-                            .font(.footnote)
+                            .font(.subheadline)
                             .foregroundStyle(Theme.danger)
                     }
                 } note: {
@@ -377,14 +355,14 @@ struct SyncView: View {
                 detail("\(date.formatted(date: .omitted, time: .shortened)) · 下载 \(downloaded) 个，上传 \(uploaded) 个")
             case .failed(let message):
                 Text("同步失败").foregroundStyle(Theme.danger)
-                Text(message).font(.caption).foregroundStyle(Theme.danger)
+                Text(message).font(.subheadline).foregroundStyle(Theme.danger)
             }
         }
         .fixedSize(horizontal: false, vertical: true)
     }
 
     private func detail(_ text: String) -> some View {
-        Text(text).font(.caption).foregroundStyle(Theme.muted)
+        Text(text).font(.subheadline).foregroundStyle(Theme.muted)
     }
 }
 

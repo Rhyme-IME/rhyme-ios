@@ -103,7 +103,7 @@ struct WanxiangView: View {
                 Button(role: .destructive) { isConfirmingReset = true } label: {
                     RowLabel(title: "恢复默认设置")
                         .foregroundStyle(Theme.danger)
-                        .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
+                        .frame(maxWidth: .infinity, minHeight: Metrics.controlHeight, alignment: .leading)
                         .contentShape(.rect)
                 }
                 .disabled(settings.wanxiang == WanxiangOptions())
@@ -148,10 +148,10 @@ private struct FuzzyView: View {
     @Binding var fuzzy: Set<WanxiangOptions.Fuzzy>
     @Environment(SyncService.self) private var sync
     /// 字号很大时自动改为一列。
-    @ScaledMetric(relativeTo: .subheadline) private var chipWidth = 120
+    @ScaledMetric(relativeTo: .body) private var chipWidth = 120
 
     var body: some View {
-        Page {
+        Page(startsWithTitle: false) {
             Card {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: min(chipWidth, 280)), spacing: 9)], spacing: 9) {
                     ForEach(WanxiangOptions.Fuzzy.allCases, id: \.self) { item in
@@ -208,7 +208,7 @@ private struct ChipStyle: ToggleStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         let isOn = configuration.isOn
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        let shape = Capsule()
         Button { configuration.isOn.toggle() } label: {
             HStack(spacing: 7) {
                 Image(systemName: isOn ? "checkmark.square.fill" : "square")
