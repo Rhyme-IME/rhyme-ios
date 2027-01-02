@@ -60,7 +60,6 @@ IPA 由 `.github/workflows/build.yml` 构建。推送会取消同一分支上正
 - 剪贴板同步记录由 `EventLog` 写入 `clipboard-log.jsonl`，键盘和主 App 都会追加。只写时间、方向和结果，连内容长度也不写。引擎测试编译 `Shared/` 时没有 `RimeSync` 模块，依赖它的代码不要放进 `Shared/`。
 - 读取 `UIPasteboard` 的内容可能弹出系统询问并阻塞，不能放在主线程；先比较 `changeCount`，没有变化就不读取。
 - 依赖版本以提交号或 SHA-256 锁定在脚本里；升级内置组件时同步更新 `Resources/THIRD_PARTY_NOTICES.txt`。
-
 - 内置方案固定为万象标准版，26 键（`wanxiang`）和 9 键（`wanxiang_t9`）都必须写入 `wanxiang.userdb`，这是与 PC 端互通的前提。升级万象后要确认 `Engine/Tests` 中的 PC 端兼容测试仍然通过。
 
 ## 数据安全

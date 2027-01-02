@@ -17,7 +17,7 @@ mkdir -p "$vendor"
 
 if ! echo "$WANXIANG_SHA256  $archive" | shasum -a 256 -c - >/dev/null 2>&1; then
   curl -fsSL -o "$archive" \
-    "https://github.com/amzxyz/rime_wanxiang/releases/download/$WANXIANG_VERSION/rime-wanxiang-base.zip"
+    "https://github.com/amzxyz/rime-wanxiang/releases/download/$WANXIANG_VERSION/rime-wanxiang-base.zip"
   echo "$WANXIANG_SHA256  $archive" | shasum -a 256 -c -
 fi
 

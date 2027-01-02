@@ -396,7 +396,7 @@ struct ModelView: View {
                 case .verifying:
                     ProgressRow(title: "正在校验")
                 case .ready:
-                    Toggle(isOn: Binding { model.isEnabled } set: { model.setEnabled($0) }) { RowLabel(title: "使用语言模型") }
+                    Toggle(isOn: Binding { model.isEnabled } set: { model.setEnabled($0) }) { RowLabel(title: "启用语法模型") }
                     SettingRow("删除模型") {
                         Button("删除", role: .destructive) { isConfirmingDelete = true }
                             .buttonStyle(.action(.danger))
@@ -415,7 +415,7 @@ struct ModelView: View {
                 Text("改善长句的候选排序，不影响个人词库。")
             }
         }
-        .pageTitle("语言模型")
+        .pageTitle("语法模型")
         .fileImporter(isPresented: $isImporting, allowedContentTypes: [.data]) { result in
             if case .success(let url) = result { model.importFile(url) }
         }

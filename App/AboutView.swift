@@ -85,7 +85,7 @@ struct NoticesView: View {
             }
             Card("第三方声明") {
                 link("Rime 引擎", "https://github.com/rime/librime")
-                link("万象拼音", "https://github.com/amzxyz/rime_wanxiang")
+                link("万象拼音", "https://github.com/amzxyz/rime-wanxiang")
                 Text(text)
                     .font(.caption)
                     .textSelection(.enabled)

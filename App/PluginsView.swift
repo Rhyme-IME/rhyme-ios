@@ -43,7 +43,7 @@ struct PluginView: View {
                 Toggle(isOn: setting.isEnabled) { RowLabel(title: "启用插件", detail: "版本 \(plugin.version)") }
             } note: {
                 Text(plugin.summary + (plugin.schema == settings.layout.schema ? "" : "当前的 9 键布局不使用这个插件。"))
-                Text((plugin.replaces.contains("english") ? "启用后代替“万象设置”里的英文单词候选。" : "") + "插件设置只保存在本机。")
+                Text((plugin.replaces.contains("english") ? "启用后代替“万象设置”里的英文候选。" : "") + "插件设置只保存在本机。")
             }
             Group {
                 options("选项", plugin.options.filter { $0.kind != .words }, setting)

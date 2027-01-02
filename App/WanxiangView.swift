@@ -14,7 +14,7 @@ struct WanxiangView: View {
         Page {
             Card("候选") {
                 ChoiceRow(
-                    title: "字形", selection: $settings.wanxiang.script,
+                    title: "文字", selection: $settings.wanxiang.script,
                     options: WanxiangOptions.Script.allCases.map { ($0, $0.title) }, isSynced: isSynced(WanxiangOptions.SyncKey.script)
                 )
                 toggle("表情候选", \.emoji, WanxiangOptions.SyncKey.emoji)
@@ -34,26 +34,26 @@ struct WanxiangView: View {
             Card("个人习惯") {
                 let usesDictionary = settings.wanxiang.usesPersonalDictionary
                 let usesContext = usesDictionary && (settings.wanxiang.predictsNextWord || settings.wanxiang.ranksByPersonalContext)
-                toggle("使用个人词库", \.usesPersonalDictionary)
+                toggle("记住选词习惯", \.usesPersonalDictionary, detail: "关闭后不再学习，也不使用个人词库")
                 toggle("上屏后联想下一个词", \.predictsNextWord).disabled(!usesDictionary)
                 toggle("个人上下文调频", \.ranksByPersonalContext, WanxiangOptions.SyncKey.personalContext).disabled(!usesDictionary)
                 let isLengthSynced = isSynced(WanxiangOptions.SyncKey.contextLength)
-                SettingRow("上文最大长度", isSynced: isLengthSynced) {
-                    StepControl(title: isLengthSynced ? "上文最大长度，已同步" : "上文最大长度", value: $settings.wanxiang.maxContextLength, range: WanxiangOptions.contextLengths, unit: " 字")
+                SettingRow("参考的上文长度", isSynced: isLengthSynced) {
+                    StepControl(title: isLengthSynced ? "参考的上文长度，已同步" : "参考的上文长度", value: $settings.wanxiang.maxContextLength, range: WanxiangOptions.contextLengths, unit: " 字")
                 }
                 .disabled(!usesContext)
                 toggle("数字后量词优先", \.prioritizesClassifiers, WanxiangOptions.SyncKey.classifiers, detail: usesContext ? "例如“3”之后输入 jian，首选为“件”" : "需要打开联想或个人上下文调频").disabled(!usesContext)
             } note: {
-                Text("上文最大长度是联想和调频参考的汉字数，上一个词超过时不参考。关闭个人词库后不再记录输入习惯，已有的词库保留。")
+                Text("“参考的上文长度”是联想和调频参考的汉字数，上一个词超过时不参考。关闭“记住选词习惯”后，已有的词库保留。")
             }
 
-            Card("语言模型") {
-                toggle("语言模型调频", \.ranksByModel, WanxiangOptions.SyncKey.model)
-                NavigationLink { ModelView() } label: { JumpLabel(title: "语言模型", systemImage: "book", value: modelState) }
+            Card("语法模型") {
+                toggle("使用语法模型排序", \.ranksByModel, WanxiangOptions.SyncKey.model)
+                NavigationLink { ModelView() } label: { JumpLabel(title: "语法模型", systemImage: "book", value: modelState) }
             } note: {
                 Text(model.isEnabled
                     ? "根据上一个词调整候选，例如“吃”之后输入 fan，首选为“饭”。"
-                    : "需要先在“语言模型”中下载并启用模型。")
+                    : "需要先在“语法模型”中下载并启用模型。")
             }
 
             Card("输入") {
@@ -67,7 +67,7 @@ struct WanxiangView: View {
                 toggle("按键纠错", \.corrects, WanxiangOptions.SyncKey.correction)
                 toggle("长词补全", \.completes, WanxiangOptions.SyncKey.completion)
                 if !isFull { toggle("简码", \.abbreviations) }
-                toggle("退格重打时交换前两个候选", \.swapsOnRetype, WanxiangOptions.SyncKey.swapsOnRetype)
+                toggle("退格重打时交换候选", \.swapsOnRetype, WanxiangOptions.SyncKey.swapsOnRetype, detail: "上屏后退格再输入相同拼音，第二候选排到最前")
             } note: {
                 Text("按键纠错会加入相邻按键的候选，重码随之增多。")
             }
@@ -86,11 +86,11 @@ struct WanxiangView: View {
                     let replacement = plugins.first {
                         $0.schema == settings.layout.schema && $0.replaces.contains("english") && settings.plugins[$0.id]?.isEnabled == true
                     }
-                    toggle("英文单词候选", \.englishWords, WanxiangOptions.SyncKey.english, detail: replacement.map { "已由“\($0.name)”代替" })
+                    toggle("英文候选", \.englishWords, WanxiangOptions.SyncKey.english, detail: replacement.map { "已由“\($0.name)”代替" })
                         .disabled(replacement != nil)
                     Group {
-                        toggle("显示单词的中文翻译", \.translatesEnglish, WanxiangOptions.SyncKey.translation)
-                        toggle("连续输入单词时自动加空格", \.spacesEnglish, WanxiangOptions.SyncKey.spacing)
+                        toggle("显示中文翻译", \.translatesEnglish, WanxiangOptions.SyncKey.translation)
+                        toggle("自动加空格", \.spacesEnglish, WanxiangOptions.SyncKey.spacing, detail: "连续输入英文时")
                     }
                     .disabled(!settings.wanxiang.englishWords)
                     pluginsLink
