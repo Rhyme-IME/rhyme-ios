@@ -21,10 +21,8 @@ struct RimeApp: App {
                 .dismissesKeyboardOnTap()
                 .environment(sync)
                 .environment(model)
-                .task {
-                    if sync.isConfigured { await sync.sync() }
-                }
         }
+        .backgroundTask(.appRefresh(SyncService.refreshTask)) { await sync.refreshInBackground() }
     }
 }
 
@@ -32,6 +30,7 @@ struct RimeApp: App {
 struct RootView: View {
     let storage: Storage
     @Environment(SyncService.self) private var sync
+    @Environment(\.scenePhase) private var scenePhase
     @State private var settings: KeyboardSettings
 
     init(storage: Storage) {
@@ -52,6 +51,13 @@ struct RootView: View {
             }
             Tab("关于", systemImage: "info.circle") {
                 NavigationStack { AboutView(storage: storage) }
+            }
+        }
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            switch phase {
+            case .active: Task { await sync.syncOnActivation() }
+            case .background: sync.scheduleRefresh()
+            default: break
             }
         }
         .onChange(of: settings) { _, new in try? new.save(to: storage) }
@@ -143,38 +149,6 @@ struct BasicView: View {
     }
 }
 
-struct AboutView: View {
-    let storage: Storage
-    private let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
-
-    var body: some View {
-        Form {
-            Section { LabeledContent("版本", value: version) }
-            Section {
-                NavigationLink("日志") { LogView(storage: storage) }
-                NavigationLink("开源许可") { NoticesView() }
-            }
-        }
-        .navigationTitle("关于")
-    }
-}
-
-struct NoticesView: View {
-    private let text = Bundle.main.url(forResource: "THIRD_PARTY_NOTICES", withExtension: "txt")
-        .flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
-
-    var body: some View {
-        ScrollView {
-            Text(text)
-                .font(.footnote)
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding()
-        }
-        .navigationTitle("开源许可")
-    }
-}
-
 struct SyncView: View {
     @Environment(SyncService.self) private var sync
     @Environment(\.scenePhase) private var scenePhase
@@ -217,8 +191,6 @@ struct SyncView: View {
                     Text(message).foregroundStyle(.red)
                         .accessibilityIdentifier("rename-error")
                 }
-            } footer: {
-                Text("只用于显示，与 rhyme-webdav 网页中的设备名称相同。")
             }
 
             Section {
@@ -230,8 +202,6 @@ struct SyncView: View {
                     TextField("iphone", text: $sync.configuration.deviceID)
                         .multilineTextAlignment(.trailing)
                 }
-            } footer: {
-                Text("对应 PC 端 installation.yaml 中的 sync_dir 和 installation_id。每台设备的 ID 必须不同，修改后服务器上会新建目录，原目录保留。")
             }
 
             Section {
@@ -240,8 +210,11 @@ struct SyncView: View {
                 }
                 .disabled(!sync.isConfigured)
                 status
+                Toggle("自动同步", isOn: $sync.syncsAutomatically)
             } footer: {
-                Text("打开 App 时自动同步。PC 端需要先执行一次“用户资料同步”。")
+                Text(!sync.syncsAutomatically || UIApplication.shared.backgroundRefreshStatus == .available
+                    ? "打开 App 时同步，并约每小时在后台同步一次，具体时间由 iOS 决定。"
+                    : "系统的“后台 App 刷新”已关闭，目前只在打开 App 时同步。")
             }
 
             Section {
@@ -253,7 +226,7 @@ struct SyncView: View {
             } header: {
                 Text("万象设置")
             } footer: {
-                Text("与电脑共用模糊音、上下文调频等设置，以最后修改的为准，首次打开时采用电脑上的设置。电脑的 RimeSync 中也需要打开同名开关。")
+                Text("与电脑共用模糊音、上下文调频等设置，以最后修改的为准。电脑的 RimeSync 中也需要打开同名开关。")
             }
 
             Section {
@@ -271,7 +244,7 @@ struct SyncView: View {
             } header: {
                 Text("剪贴板")
             } footer: {
-                Text("“韵”键盘弹出期间，与其他设备互传新复制的文字。需要打开“允许完全访问”，并在系统设置的“韵”页面中把“从其他 App 粘贴”改为“允许”，否则系统会反复询问。实时取回需要新版 rhyme-webdav 服务端，其他服务每 5 秒检查一次。\n\n复制的密码和验证码也可能被上传。服务器以明文保存最新一条，关闭同步后仍然保留。打开期间，键盘会保存服务器账号。")
+                Text("“韵”键盘弹出期间与其他设备互传文字，需要“允许完全访问”。内容以明文保存在服务器上，包括复制的密码。")
             }
 
             if sync.syncsClipboard {
@@ -286,7 +259,7 @@ struct SyncView: View {
                 } header: {
                     Text("短信验证码")
                 } footer: {
-                    Text("收到短信后自动上传验证码，不需要弹出键盘。需要 iOS 27。打开下载的文件，添加到“快捷指令”，确认自动化已打开、“运行前确认”已关闭，并在隐私设置中允许锁定时运行。\n\n没有验证码的短信不会上传。手机重启后需要先解锁一次。")
+                    Text("收到短信后自动上传验证码。需要 iOS 27，并在快捷指令中关闭“运行前确认”。")
                 }
             }
         }
@@ -318,7 +291,9 @@ struct SyncView: View {
     @ViewBuilder private var status: some View {
         switch sync.status {
         case .idle:
-            EmptyView()
+            if let date = sync.lastSync {
+                LabeledContent("上次同步", value: date.formatted(date: .abbreviated, time: .shortened))
+            }
         case .running(let step):
             HStack {
                 Text(step)

@@ -52,6 +52,9 @@ targets:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
+        # 后台同步词库，标识与 SyncService.refreshTask 一致。
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers: [dev.sor85.rime.sync]
         # 服务器地址由用户填写，局域网内的 NAS 常常只提供 HTTP。
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true

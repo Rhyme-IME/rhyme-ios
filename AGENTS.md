@@ -42,6 +42,7 @@ IPA 由 `.github/workflows/build.yml` 构建。推送会取消同一分支上正
 - 与电脑共用的万象设置由 `WanxiangOptions.syncValues` 和 `apply` 转换，名称和取值与 rhyme-webdav 的 `internal/settings/config.go` 一致；合并规则在 `SettingsSync`，与 `internal/settings/settings.go` 一致。修改时两边都要检查。新增选项时，只有电脑上也有同样效果的才加入。
 - 万象设置同步的开关是 `SyncService.syncsSettings`，默认关闭，关闭时不联网读写设置，也不显示同步标记。
 - 设置逐项带修改时间。时间为 0 是从未修改过的初始值，不能上传，也不显示同步标记。
+- 词库自动同步由 `SyncService` 触发：App 回到前台时，以及系统的后台刷新（`refreshTask`，标识要与 `project.yml` 一致）。后台失败只写日志，合并前要检查任务是否已取消，避免挂起时仍持有词库文件锁。
 - 模糊音需要单独的拼音索引，由 `RimeEngine.buildPrism` 在设备上生成到用户目录。`user_dict` 仍是 `wanxiang`，不影响词库互通。
 - `scripts/user_predict.patch` 修改了万象的 `user_predict.lua`：让联想和上下文调频同时生效，并在繁体下按转换前的词学习。升级万象时要重新核对。
 - 键盘的尺寸和颜色以 `Reference` 的采集结果为准，不凭印象调整。真机与模拟器不一致时以真机截图为准，例如小写字母的基线。

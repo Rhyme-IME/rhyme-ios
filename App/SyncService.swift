@@ -1,3 +1,4 @@
+import BackgroundTasks
 import Foundation
 import Observation
 import RimeSync
@@ -57,6 +58,20 @@ final class SyncService {
     private(set) var settingsRevision = 0
     @ObservationIgnored private var isSyncingSettings = false
 
+    /// 打开 App 时和在后台自动同步。关闭后只能手动同步。
+    var syncsAutomatically: Bool {
+        didSet { UserDefaults.standard.set(syncsAutomatically, forKey: Self.automaticKey) }
+    }
+    /// 上次成功同步的时间。后台同步时界面不在，所以要保存下来。
+    private(set) var lastSync: Date? {
+        didSet { UserDefaults.standard.set(lastSync, forKey: Self.lastSyncKey) }
+    }
+    @ObservationIgnored private var lastAttempt: Date?
+
+    /// 与 project.yml 中的 BGTaskSchedulerPermittedIdentifiers 一致。
+    nonisolated static let refreshTask = "dev.sor85.rime.sync"
+    private static let automaticKey = "automatic-sync"
+    private static let lastSyncKey = "last-sync"
     private static let deviceNameKey = "device-name"
     private static let clipboardKey = "clipboard-sync"
     private static let settingsKey = "settings-sync"
@@ -76,6 +91,8 @@ final class SyncService {
         deviceName = UserDefaults.standard.string(forKey: Self.deviceNameKey) ?? ""
         syncsClipboard = UserDefaults.standard.bool(forKey: Self.clipboardKey)
         syncsSettings = UserDefaults.standard.bool(forKey: Self.settingsKey)
+        syncsAutomatically = UserDefaults.standard.object(forKey: Self.automaticKey) as? Bool ?? true
+        lastSync = UserDefaults.standard.object(forKey: Self.lastSyncKey) as? Date
         // 删除 App 后钥匙串仍会保留，重装时要清掉上次留给键盘的账号。
         updateClipboardAccess()
     }
@@ -87,6 +104,7 @@ final class SyncService {
             syncedSettings = [:]
             // 名称属于原来的服务器目录，下次同步时重新读取。
             deviceName = ""
+            lastSync = nil
             renameError = nil
         }
         configuration.save()
@@ -136,8 +154,32 @@ final class SyncService {
         clipboardReport = nil
     }
 
-    func sync() async {
+    /// 短时间内反复切换 App 时不重复同步。
+    func syncOnActivation() async {
+        guard syncsAutomatically, isConfigured, lastAttempt.map({ Date.now.timeIntervalSince($0) > 600 }) ?? true else { return }
+        await sync()
+    }
+
+    /// 实际运行时间由系统决定，这里只能指定最早时间。
+    func scheduleRefresh() {
+        guard syncsAutomatically, isConfigured else {
+            return BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.refreshTask)
+        }
+        let request = BGAppRefreshTaskRequest(identifier: Self.refreshTask)
+        request.earliestBeginDate = .now.addingTimeInterval(3600)
+        try? BGTaskScheduler.shared.submit(request)
+    }
+
+    func refreshInBackground() async {
+        // 每次请求只运行一次，要接着安排下一次。
+        scheduleRefresh()
+        guard syncsAutomatically, isConfigured else { return }
+        await sync(inBackground: true)
+    }
+
+    func sync(inBackground: Bool = false) async {
         guard !isRunning, !isRenaming else { return }
+        lastAttempt = .now
         status = .running("正在连接")
         // 合并期间持有共享容器里的文件锁，切到后台时要争取时间做完，否则进程会被系统终止。
         let task = UIApplication.shared.beginBackgroundTask(withName: "sync")
@@ -145,7 +187,7 @@ final class SyncService {
 
         let log = log
         log.trim()
-        log.add("开始同步")
+        log.add(inBackground ? "开始后台同步" : "开始同步")
         let start = ContinuousClock.now
         func elapsed() -> String { (ContinuousClock.now - start).formatted(.units(allowed: [.seconds], width: .narrow, fractionalPart: .show(length: 1))) }
         do {
@@ -153,6 +195,8 @@ final class SyncService {
             let mirror = try mirror()
             status = .running("正在下载其他设备的词库")
             let downloaded = try await mirror.pull()
+            // 后台时间用完时任务会被取消，这时不能再打开引擎。
+            try Task.checkCancellation()
             status = .running("正在合并词库")
             try await mergeAfterReleasingKeyboard()
             status = .running("正在上传本机词库")
@@ -160,10 +204,12 @@ final class SyncService {
             // 名称可能在网页中改过。读取失败不影响词库同步。
             if let name = try? await mirror.name() { deviceName = name }
             await syncSettings()
+            lastSync = .now
             status = .finished(.now, downloaded: downloaded.count, uploaded: uploaded.count)
             log.add("同步完成：下载 \(downloaded.count) 个词库，上传 \(uploaded.count) 个词库，用时 \(elapsed())")
         } catch {
-            status = .failed(error.localizedDescription)
+            // 后台失败多半是键盘正在使用词库或时间用完，下次会重试，只记入日志。
+            status = inBackground ? .idle : .failed(error.localizedDescription)
             log.add("同步失败：\(error.localizedDescription)，用时 \(elapsed())", isFailure: true)
         }
     }
