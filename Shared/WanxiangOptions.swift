@@ -135,7 +135,7 @@ extension WanxiangOptions {
     }
 }
 
-/// 与电脑共用的设置。名称和取值与 rhyme-webdav 的 `internal/settings` 一致，修改时两边都要检查。
+/// 与电脑共用的设置。名称和取值与 rhyme-webdav 的 `settings` 一致，修改时两边都要检查。
 extension WanxiangOptions {
     enum SyncKey {
         static let script = "script"

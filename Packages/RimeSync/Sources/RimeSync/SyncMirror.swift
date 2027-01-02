@@ -30,7 +30,7 @@ public struct SyncMirror: Sendable {
     private let client: WebDAVClient
     private let remotePath: [String]
     private let directory: URL
-    private let deviceID: String
+    let deviceID: String
     private let manifestURL: URL
 
     /// - Parameters:
@@ -132,7 +132,16 @@ public struct SyncMirror: Sendable {
         return name
     }
 
-    func isOwn(_ device: String) -> Bool { device == deviceID }
+    /// 首次同步设置时作为基准的设备 ID，由 rhyme-webdav 写入，这里只读取。没有指定，或使用其他服务器时为空。
+    func primaryDevice() async throws -> String? {
+        do {
+            let name = String(decoding: try await client.download(remotePath + [Self.primaryFile]), as: UTF8.self)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            return name.isEmpty ? nil : name
+        } catch WebDAVError.notFound {
+            return nil
+        }
+    }
 
     /// 服务器上所有设备的目录名，同步目录不存在时为空。
     func deviceNames() async throws -> [String] {
@@ -162,6 +171,7 @@ public struct SyncMirror: Sendable {
     }
 
     private static let nameFile = "device-name.txt"
+    private static let primaryFile = "wanxiang-primary.txt"
     /// 与 rhyme-webdav 的限制一致，按 Unicode 码位计算。
     private static let maxNameLength = 40
     private static let snapshotSuffix = ".userdb.txt"

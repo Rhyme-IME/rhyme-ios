@@ -39,9 +39,9 @@ IPA 由 `.github/workflows/build.yml` 构建。推送会取消同一分支上正
 - App Group 组名在运行时由 `Storage` 读取，侧载工具会改写它，不要直接使用声明值。
 - 万象的个性化选项集中在 `Shared/WanxiangOptions.swift`，由 `RimeEngine.open` 应用：运行时开关用 `set_option`，写在方案里的配置在载入方案前改内存副本，都不需要重新部署。新增选项前先用真实引擎确认它在手机键盘上有效果，并在 `Engine/Tests` 的 `testOptions` 中验证。
 - 插件由 `Shared/Plugin.swift` 按清单在内存里注册，不需要重新部署。librime 会缓存正在使用的配置，注册前必须检查是否已经注册过。插件设置只保存在本机，不参与同步。
-- 与电脑共用的万象设置由 `WanxiangOptions.syncValues` 和 `apply` 转换，名称和取值与 rhyme-webdav 的 `internal/settings/config.go` 一致；合并规则在 `SettingsSync`，与 `internal/settings/settings.go` 一致。修改时两边都要检查。新增选项时，只有电脑上也有同样效果的才加入。
+- 与电脑共用的万象设置由 `WanxiangOptions.syncValues` 和 `apply` 转换，名称和取值与 rhyme-webdav 的 `settings/config.go` 一致；合并规则在 `SettingsSync`，与 `settings/settings.go` 一致。修改时两边都要检查。新增选项时，只有电脑上也有同样效果的才加入。
 - 万象设置同步的开关是 `SyncService.syncsSettings`，默认关闭，关闭时不联网读写设置，也不显示同步标记。
-- 设置逐项带修改时间。时间为 0 是从未修改过的初始值，不能上传，也不显示同步标记。
+- 设置逐项带修改时间。时间为 0 是从未修改过的初始值，不能上传，也不显示同步标记。首次同步时，服务器上没有的项由本机补上，其余采用服务器上的。补上的初始值以小于 `SettingsSync.editTime`（1000）的序号作时间，真正的修改都比它新。基准设备 ID 由 rhyme-webdav 写入 `<同步目录>/wanxiang-primary.txt`，这里只读取，没有这个文件时按先上传的为准。
 - 词库自动同步由 `SyncService` 触发：App 回到前台时，以及系统的后台刷新（`refreshTask`，标识要与 `project.yml` 一致）。后台失败只写日志，合并前要检查任务是否已取消，避免挂起时仍持有词库文件锁。
 - 模糊音需要单独的拼音索引，由 `RimeEngine.buildPrism` 在设备上生成到用户目录。`user_dict` 仍是 `wanxiang`，不影响词库互通。
 - `scripts/user_predict.patch` 修改了万象的 `user_predict.lua`：让联想和上下文调频同时生效，并在繁体下按转换前的词学习。升级万象时要重新核对。
@@ -55,7 +55,7 @@ IPA 由 `.github/workflows/build.yml` 构建。推送会取消同一分支上正
 - 展开候选的动画按 `Reference` 的 `testExpandAnimation` 录像还原：0.25 秒，一行候选滑到网格位置，其余各行随下边缘露出，按键淡出。`CandidateBar` 始终占满展开后的范围，收起时靠 `point(inside:)` 把下方的触摸留给按键。
 - 触发范围以 `Reference` 中 `testTouchAreas` 的逐点实测为准。系统会丢掉落在扩展全透明像素上的触摸，所以可触摸区域必须垫 `UIColor.touchable`，不能改回透明。
 - 键盘扩展只有剪贴板同步会联网。账号经 `ClipboardAccess` 放进以 App Group 命名的钥匙串分组，只在用户打开开关时存在，关闭后立即删除；不要写进共享容器的文件，也不要用于其他功能。
-- 剪贴板只有 `<同步目录>/clipboard.txt` 一个文件，是“只写本机设备目录”的唯一例外。规则与 rhyme-webdav 的 `internal/mirror/clipboard.go` 一致，修改时两边都要检查。状态文件和日志只能记录摘要，不能记录原文。实时送达依靠 rhyme-webdav 的长轮询（`Prefer: wait=秒数`），其他服务器没有返回 `Preference-Applied` 时按间隔检查。
+- 剪贴板只有 `<同步目录>/clipboard.txt` 一个文件，是“只写本机设备目录”的唯一例外。规则与 rhyme-webdav 的 `mirror/clipboard.go` 一致，修改时两边都要检查。状态文件和日志只能记录摘要，不能记录原文。实时送达依靠 rhyme-webdav 的长轮询（`Prefer: wait=秒数`），其他服务器没有返回 `Preference-Applied` 时按间隔检查。
 - 短信验证码由快捷指令交给 `SyncCodeIntent`，在后台的主 App 进程中运行。后台不能读写 `UIPasteboard`，所以只上传，不改动 `clipboard-state.json`。识别规则在 `VerificationCode`，调整时把出错的短信改写后加进 `VerificationCodeTests`，不要提交真实验证码。
 - 剪贴板同步记录由 `EventLog` 写入 `clipboard-log.jsonl`，键盘和主 App 都会追加。只写时间、方向和结果，连内容长度也不写。引擎测试编译 `Shared/` 时没有 `RimeSync` 模块，依赖它的代码不要放进 `Shared/`。
 - 读取 `UIPasteboard` 的内容可能弹出系统询问并阻塞，不能放在主线程；先比较 `changeCount`，没有变化就不读取。
