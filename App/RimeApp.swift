@@ -254,7 +254,7 @@ struct SyncView: View {
             Card("同步偏好") {
                 Toggle(isOn: $sync.syncsAutomatically) { RowLabel(title: "自动同步") }
                 Toggle(isOn: $sync.syncsSettings) {
-                    RowLabel(title: "同步万象设置", detail: "与电脑共用模糊音、上下文调频等设置，以最后修改的为准。电脑的 RimeSync 中也需要打开同名开关。")
+                    RowLabel(title: "同步万象设置", detail: "与电脑共用模糊音、上下文调频等设置，以最后修改的为准。电脑上的韵输入法也需要打开同名开关。")
                 }
                 .disabled(!sync.isConfigured)
                 let count = SyncItems.all.count { $0.isIncluded(excluding: sync.excludedSettings) }
